@@ -4,7 +4,8 @@ import { state, save, getState, createAndSavePlayer } from '../../src/state.js';
 import { citiesBase } from '../../src/data/citiesBase.js';
 import { getInflation, getDevaluation, getStateAssetsShare } from '../../src/lib/economy.js';
 
-const ROOT_ASSETS = import.meta.glob('../../*.{png,svg,jpg,jpeg,webp,gif,ico,avif}', {
+// The region selector only uses the outline at the repository root.
+const ROOT_ASSETS = import.meta.glob('../../ua.svg', {
   eager: true,
   query: '?url',
   import: 'default'
