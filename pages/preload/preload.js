@@ -1,12 +1,36 @@
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
-import { getCityLoadingImages, getDefaultLoadingImages } from '../../src/assets/loading/loadingAssets.js';
 // pages/preload/preload.js
 import { register, show } from '../../src/router.js';
 import { getState } from '../../src/state.js';
 import { getCityConfig, normalizeCityId } from '../../src/cities/index.js';
 
-const PRELOAD_VERSION = '13';
-const CITY_MAP_VERSION = '36';
+// Resolve both layouts at build time without a hard dependency on a registry
+// that may not have been uploaded yet.
+const LOADING_ART = import.meta.glob([
+  '../../src/assets/maps/loading/cities/*/{1,2}.{webp,avif,svg,png,jpg,jpeg}',
+  '../../src/assets/loading/{default,cities/*}/{1,2}.{webp,avif,svg,png,jpg,jpeg}',
+  '../../loading-*.{webp,avif,png,jpg,jpeg}',
+], { eager: true, query: '?url', import: 'default' });
+
+const ART_EXTENSIONS = ['webp', 'avif', 'svg', 'png', 'jpg', 'jpeg'];
+
+function getLoadingArt(cityId = 'default') {
+  const previousFolder = cityId === 'default' ? 'default' : `cities/${cityId}`;
+  const legacyPrefix = cityId === 'default' ? 'loading-' : `loading-${cityId}-`;
+  return [1, 2].map((slide) => {
+    for (const stem of [
+      `../../src/assets/maps/loading/cities/${cityId}/${slide}`,
+      `../../src/assets/loading/${previousFolder}/${slide}`,
+      `../../${legacyPrefix}${slide}`,
+    ]) {
+      for (const ext of ART_EXTENSIONS) {
+        const url = LOADING_ART[`${stem}.${ext}`];
+        if (url) return url;
+      }
+    }
+    return null;
+  }).filter(Boolean);
+}
 
 const MIN_LOADING_TIME = 9000;
 const SLIDE_TIME = 3000;
@@ -39,29 +63,6 @@ const ALL_CITY_IDS = [
   'chernihiv',
   'chernivtsi',
 ];
-
-// All loading artwork comes from src/assets/loading, never the repository root.
-function assetUrl(src) {
-  if (!src) return '';
-  if (typeof src === 'string' && /^(https?:|data:|blob:|\/)/.test(src)) return src;
-  return src; // Vite-generated URL
-}
-
-function withVersion(src) {
-  return assetUrl(src);
-}
-
-function getCityMapSrc(cityId) {
-  return getCityMapUrl(normalizeCityId(cityId));
-}
-
-function getBundledCityLoadingImages(cityId) {
-  return getCityLoadingImages(normalizeCityId(cityId));
-}
-
-function getBundledDefaultLoadingImages() {
-  return getDefaultLoadingImages();
-}
 
 const DEFAULT_PRELOAD_TEXTS = [
   {
@@ -612,20 +613,16 @@ function preloadImage(src, timeout = 3200) {
     const finish = (ok) => {
       if (done) return;
       done = true;
+      window.clearTimeout(timer);
+      image.onload = null;
+      image.onerror = null;
       resolve(ok);
     };
 
     const timer = window.setTimeout(() => finish(false), timeout);
 
-    image.onload = () => {
-      window.clearTimeout(timer);
-      finish(true);
-    };
-
-    image.onerror = () => {
-      window.clearTimeout(timer);
-      finish(false);
-    };
+    image.onload = () => finish(true);
+    image.onerror = () => finish(false);
 
     image.src = src;
   });
@@ -633,14 +630,12 @@ function preloadImage(src, timeout = 3200) {
 
 async function collectExistingImages(candidates) {
   const results = await Promise.all((Array.isArray(candidates) ? candidates : []).map(async (src) => {
-    const versioned = withVersion(src);
-    const ok = await preloadImage(versioned);
+    const ok = await preloadImage(src);
 
     if (ok) {
-      console.log('[Preload] image found:', versioned);
-      return versioned;
+      return src;
     } else {
-      console.warn('[Preload] image missing:', versioned);
+      console.warn('[Preload] image missing:', src);
       return null;
     }
   }));
@@ -648,96 +643,45 @@ async function collectExistingImages(candidates) {
   return results.filter(Boolean);
 }
 
-async function resolveLoadingImages(cityId, city) {
-  const normalizedCityId = normalizeCityId(cityId);
+function getLoadingSources(cityId) {
+  const cityImages = getLoadingArt(cityId);
+  const defaultImages = getLoadingArt();
+  return [...new Set([
+    ...(cityImages.length ? cityImages : defaultImages),
+    getCityMapUrl(cityId),
+    ...defaultImages,
+    getCityMapUrl('ukraine'),
+  ].filter(Boolean))];
+}
 
-  const cityMap = withVersion(getCityMapSrc(normalizedCityId), CITY_MAP_VERSION);
-  const ukraineMap = withVersion(getCityMapUrl('ukraine'));
-  const preparedImages = getBundledCityLoadingImages(normalizedCityId);
-  const fallbackPreparedImages = getBundledDefaultLoadingImages();
-  const exactCandidates = preparedImages.length
-    ? preparedImages
-    : fallbackPreparedImages;
-
-  // Every URL below is known by Vite at build time, so there are no sequential
-  // 404 probes. The prepared city art and city map warm up in parallel.
-  const [existingPreparedImages, cityMapOk] = await Promise.all([
-    collectExistingImages(exactCandidates),
-    preloadImage(cityMap, 4500),
-  ]);
-
-  const images = existingPreparedImages.slice(0, 3);
-
-  if (cityMapOk && !images.includes(cityMap) && images.length < 3) {
-    images.push(cityMap);
-  }
-
-  if (!cityMapOk) {
-    console.warn('[Preload] city map failed:', normalizedCityId, cityMap);
-  }
-
-  if (images.length < 3) {
-    for (const img of fallbackPreparedImages) {
-      if (!images.includes(img)) images.push(img);
-      if (images.length >= 3) break;
-    }
-  }
-
-  if (!images.length) {
-    images.push(cityMap || ukraineMap);
-  }
-
-  while (images.length < 3) {
-    images.push(images[0] || ukraineMap);
-  }
-
-  console.log('[Preload] final images:', normalizedCityId, images);
-
-  return images;
+async function resolveLoadingImages(sources) {
+  const images = await collectExistingImages(sources.slice(0, 3));
+  if (images.length >= 3) return images;
+  const fallbacks = await collectExistingImages(sources.slice(3));
+  return [...images, ...fallbacks].slice(0, 3);
 }
 
 function makeSlides(cityId, city, images) {
-  const cityMap = withVersion(getCityMapSrc(cityId), CITY_MAP_VERSION);
-  const ukraineMap = withVersion(getCityMapUrl('ukraine'));
   const texts = getCityTexts(cityId, city);
 
-  return images.map((src, index) => {
-    const textItem = texts[index] || texts[index % texts.length];
-
-    return {
-      src,
-      fallback: cityMap || ukraineMap,
-      eyebrow: textItem.eyebrow,
-      title: textItem.title,
-      text: textItem.text,
-    };
-  });
+  return texts.map((textItem, index) => ({
+    ...textItem,
+    src: images.length ? images[index % images.length] : null,
+  }));
 }
 
-function setImageWithFallback(img, primarySrc, fallbackSrc) {
-  const safeFallback = fallbackSrc || withVersion(getCityMapUrl('ukraine'));
-  const nextSrc = primarySrc || safeFallback;
-
-  if (img.dataset.currentSrc === nextSrc && img.classList.contains('is-active')) {
-    return;
-  }
+function setSlideImage(img, src) {
+  if (img.getAttribute('src') === src) return;
 
   img.classList.remove('is-active');
 
-  window.setTimeout(() => {
-    img.onerror = () => {
-      img.onerror = null;
-      img.dataset.currentSrc = safeFallback;
-      img.src = safeFallback;
-    };
-
-    img.onload = () => {
-      img.dataset.currentSrc = img.src;
-      img.classList.add('is-active');
-    };
-
-    img.src = nextSrc;
-  }, 180);
+  img.onload = null;
+  if (!src) {
+    img.removeAttribute('src');
+    return;
+  }
+  img.onload = () => img.classList.add('is-active');
+  img.src = src;
 }
 
 function resolveSelectedCityId() {
@@ -881,27 +825,13 @@ register('preload', async (root, props = {}) => {
     setProgress(visualProgress);
   }, 80);
 
-  const firstImage = withVersion(getCityMapSrc(cityId), CITY_MAP_VERSION);
-  const initialImages = getBundledCityLoadingImages(cityId);
-
-  if (!initialImages.length) {
-    initialImages.push(...getBundledDefaultLoadingImages().slice(0, 3));
-  }
-
-  if (!initialImages.includes(firstImage) && initialImages.length < 3) {
-    initialImages.push(firstImage);
-  }
-
-  while (initialImages.length < 3) {
-    initialImages.push(initialImages[0] || firstImage);
-  }
-
-  let slides = makeSlides(cityId, city, initialImages.slice(0, 3));
+  const sources = getLoadingSources(cityId);
+  let slides = makeSlides(cityId, city, sources.slice(0, 3));
 
   function setSlide(index) {
     const slide = slides[index % slides.length];
 
-    setImageWithFallback(art, slide.src, slide.fallback);
+    setSlideImage(art, slide.src);
 
     eyebrow.textContent = slide.eyebrow;
     title.textContent = slide.title;
@@ -916,32 +846,23 @@ register('preload', async (root, props = {}) => {
     setSlide(currentSlideIndex);
   }, SLIDE_TIME);
 
-  const imagesPromise = resolveLoadingImages(cityId, city).then((images) => {
-    if (finished) return images;
-
-    if (Array.isArray(images) && images.length) {
-      slides = makeSlides(cityId, city, images);
-      loadedAssets = Math.max(1, images.length);
-      setSlide(currentSlideIndex);
-    } else {
-      loadedAssets = 1;
-    }
-
-    return images;
+  const readinessPromise = resolveLoadingImages(sources).then((images) => {
+    if (finished) return;
+    slides = makeSlides(cityId, city, images);
+    loadedAssets = images.length;
+    setSlide(currentSlideIndex);
+  }).catch((error) => {
+    console.warn('[Preload] loading artwork failed:', error);
   });
 
-  const readinessPromise = Promise.allSettled([
-    imagesPromise,
-
-    import('../home/home.js').catch((error) => {
-      console.warn('[Preload] home module preload failed:', error);
-    }),
-  ]);
-
+  let hardTimeout;
   Promise.race([
     readinessPromise,
-    new Promise((resolve) => window.setTimeout(resolve, PRELOAD_HARD_TIMEOUT_MS)),
+    new Promise((resolve) => {
+      hardTimeout = window.setTimeout(resolve, PRELOAD_HARD_TIMEOUT_MS);
+    }),
   ]).then(async () => {
+    window.clearTimeout(hardTimeout);
     const elapsed = Date.now() - startedAt;
     const rest = Math.max(0, MIN_LOADING_TIME - elapsed);
 
