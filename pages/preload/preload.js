@@ -1,36 +1,9 @@
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
+import { getCityLoadingImages, getDefaultLoadingImages } from '../../src/assets/maps/loading/cities/loadingAssets.js';
 // pages/preload/preload.js
 import { register, show } from '../../src/router.js';
 import { getState } from '../../src/state.js';
 import { getCityConfig, normalizeCityId } from '../../src/cities/index.js';
-
-// Resolve both layouts at build time without a hard dependency on a registry
-// that may not have been uploaded yet.
-const LOADING_ART = import.meta.glob([
-  '../../src/assets/maps/loading/cities/*/{1,2}.{webp,avif,svg,png,jpg,jpeg}',
-  '../../src/assets/loading/{default,cities/*}/{1,2}.{webp,avif,svg,png,jpg,jpeg}',
-  '../../loading-*.{webp,avif,png,jpg,jpeg}',
-], { eager: true, query: '?url', import: 'default' });
-
-const ART_EXTENSIONS = ['webp', 'avif', 'svg', 'png', 'jpg', 'jpeg'];
-
-function getLoadingArt(cityId = 'default') {
-  const previousFolder = cityId === 'default' ? 'default' : `cities/${cityId}`;
-  const legacyPrefix = cityId === 'default' ? 'loading-' : `loading-${cityId}-`;
-  return [1, 2].map((slide) => {
-    for (const stem of [
-      `../../src/assets/maps/loading/cities/${cityId}/${slide}`,
-      `../../src/assets/loading/${previousFolder}/${slide}`,
-      `../../${legacyPrefix}${slide}`,
-    ]) {
-      for (const ext of ART_EXTENSIONS) {
-        const url = LOADING_ART[`${stem}.${ext}`];
-        if (url) return url;
-      }
-    }
-    return null;
-  }).filter(Boolean);
-}
 
 const MIN_LOADING_TIME = 9000;
 const SLIDE_TIME = 3000;
@@ -644,8 +617,8 @@ async function collectExistingImages(candidates) {
 }
 
 function getLoadingSources(cityId) {
-  const cityImages = getLoadingArt(cityId);
-  const defaultImages = getLoadingArt();
+  const cityImages = getCityLoadingImages(cityId);
+  const defaultImages = getDefaultLoadingImages();
   return [...new Set([
     ...(cityImages.length ? cityImages : defaultImages),
     getCityMapUrl(cityId),
