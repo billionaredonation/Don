@@ -1,7 +1,7 @@
 // Единый реестр ресурсов городских карт. В исходниках игры нет путей к корневым PNG.
 // Vite встраивает URL найденных ресурсов в сборку. Для нового города достаточно
 // добавить src/assets/maps/<city-id>/map.svg (либо .webp/.png) и пересобрать проект.
-const ASSETS = import.meta.glob('../assets/maps/**/*.{svg,avif,webp,png,jpg,jpeg}', {
+const ASSETS = import.meta.glob('../assets/maps/*/*.{svg,avif,webp,png,jpg,jpeg}', {
   eager: true, query: '?url', import: 'default',
 });
 const PREFIX = '../assets/maps/';
