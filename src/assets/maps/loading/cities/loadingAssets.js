@@ -1,12 +1,6 @@
-// MN-Game loading assets: Vite compiles URLs for bundled files.
-// New directory structure takes priority; legacy root images remain a fallback.
-const NEW_IMAGES = import.meta.glob('./**/*.{png,webp,avif,jpg,jpeg,svg}', {
-  eager: true,
-  query: '?url',
-  import: 'default',
-});
-
-const OLD_IMAGES = import.meta.glob('../../../loading-*.{png,webp,avif,jpg,jpeg}', {
+// Loading art lives alongside this registry: <city-id>/1.webp and 2.webp.
+// Vite resolves these URLs for the deployed base (e.g. /Don/).
+const IMAGES = import.meta.glob('./*/{1,2}.{png,webp,avif,jpg,jpeg,svg}', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -15,21 +9,16 @@ const OLD_IMAGES = import.meta.glob('../../../loading-*.{png,webp,avif,jpg,jpeg}
 const EXTENSIONS = ['webp', 'avif', 'svg', 'png', 'jpg', 'jpeg'];
 
 function findImage(city, number) {
-  const base = city ? `cities/${city}/${number}` : `default/${number}`;
+  const base = `${city}/${number}`;
   for (const ext of EXTENSIONS) {
-    const found = NEW_IMAGES[`./${base}.${ext}`];
-    if (found) return found;
-  }
-  const oldBase = city ? `loading-${city}-${number}` : `loading-${number}`;
-  for (const ext of EXTENSIONS) {
-    const found = OLD_IMAGES[`../../../${oldBase}.${ext}`];
+    const found = IMAGES[`./${base}.${ext}`];
     if (found) return found;
   }
   return null;
 }
 
 export function getDefaultLoadingImages() {
-  return [1, 2].map(number => findImage(null, number)).filter(Boolean);
+  return [1, 2].map(number => findImage('default', number)).filter(Boolean);
 }
 
 export function getCityLoadingImages(cityId) {
