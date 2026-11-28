@@ -26,3 +26,4 @@ export function getCityLoadingImages(cityId) {
   if (!/^[a-z0-9-]+$/.test(city)) return [];
   return [1, 2].map(number => findImage(city, number)).filter(Boolean);
 }
+
