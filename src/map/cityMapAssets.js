@@ -60,5 +60,7 @@ export function getCityWaterZonesUrl(cityId) {
 export function resolveLegacyMapName(value) {
   const basename = String(value || '').split('?')[0].replace(/\\/g, '/').split('/').pop();
   const mapped = LEGACY_NAMES[basename];
-  return mapped ? ASSETS[PREFIX + mapped] || null : null;
+  if (!mapped) return null;
+  const [cityId, file] = mapped.split('/');
+  return file === 'map.png' ? getCityMapAsset(cityId) : ASSETS[PREFIX + mapped] || null;
 }
