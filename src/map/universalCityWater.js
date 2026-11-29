@@ -1,7 +1,7 @@
 import { enableNaturalRiverWater } from './naturalRiverWater.js';
+import { getCityMapAsset } from './cityMapAssets.js';
 
-// No external masks. The mask exists only in memory, calculated from the actual
-// map image or rasterized from world-space material-zone polygons.
+// Prefer authored, pixel-aligned masks; retain automatic detection for legacy maps.
 const cached = new Map();
 const CACHE_LIMIT = 4;
 function remember(key, promise) {
@@ -97,29 +97,56 @@ function detectPixels(im) {
   ctx.putImageData(result,0,0);
   return canvas;
 }
-async function generate(mapSrc, zones) {
+async function authoredMask(maskSrc, image) {
+  const mask = await loadImage(maskSrc);
+  const w = image.naturalWidth, h = image.naturalHeight;
+  if (mask.naturalWidth !== w || mask.naturalHeight !== h) return null;
+  const canvas = createCanvas(w, h), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(mask, 0, 0);
+  const pixels = ctx.getImageData(0, 0, w, h);
+  const rgba = pixels.data;
+  let usesAlpha = false;
+  for (let i = 3; i < rgba.length; i += 4) if (rgba[i] < 255) { usesAlpha = true; break; }
+  let hasWater = false, hasLand = false;
+  for (let i = 0; i < rgba.length; i += 4) {
+    const coverage = usesAlpha ? rgba[i + 3] : rgba[i];
+    rgba[i] = rgba[i + 1] = rgba[i + 2] = 255;
+    rgba[i + 3] = coverage;
+    if (coverage > 0) hasWater = true;
+    if (coverage < 255) hasLand = true;
+  }
+  if (!hasWater || !hasLand) return null;
+  ctx.putImageData(pixels, 0, 0);
+  return canvas;
+}
+async function generate(mapSrc, zones, maskSrc) {
   const image=await loadImage(mapSrc);
   const polygons=Array.isArray(zones)?zones:[];
-  const target=polygonMask(polygons,image.naturalWidth,image.naturalHeight) || detectPixels(image);
+  const mask=maskSrc ? await authoredMask(maskSrc,image).catch(()=>null) : null;
+  const geometry=mask ? null : polygonMask(polygons,image.naturalWidth,image.naturalHeight);
+  const target=mask || geometry || detectPixels(image);
   if(!target)return null;
   const blob=await makeBlob(target);
-  return blob;
+  return blob ? {blob,mode:mask?'asset-mask':geometry?'geometry':'map-pixels'} : null;
 }
 export function enableCityWater(viewport,{city,mapSrc}={}) {
   const layer=viewport?.querySelector('.gta-map-animated-water');
   if(!layer||!mapSrc)return ()=>{};
   let disposed=false, stop=()=>{}, url=null;
   const zones=city?.materialZones || city?.material_zones || city?.waterZones || city?.water_zones || [];
-  const key=mapSrc+'|'+JSON.stringify(zones);
+  const cityId=city?.id;
+  const maskSrc=getCityMapAsset(cityId)===mapSrc ? getCityMapAsset(cityId,'water-mask') : null;
+  const key=JSON.stringify([mapSrc,maskSrc,zones]);
   viewport.dataset.waterStatus='detecting';
-  const promise=cached.get(key) || remember(key,generate(mapSrc,zones).catch(e=>{cached.delete(key);throw e;}));
-  promise.then(blob=>{
-    if(disposed||!blob){if(!disposed)viewport.dataset.waterStatus='not-detected';return;}
+  const promise=cached.get(key) || remember(key,generate(mapSrc,zones,maskSrc).catch(e=>{cached.delete(key);throw e;}));
+  promise.then(result=>{
+    if(disposed||!result){if(!disposed)viewport.dataset.waterStatus='not-detected';return;}
+    const {blob,mode}=result;
     url=URL.createObjectURL(blob);
     layer.style.setProperty('--mn-water-mask',`url(${JSON.stringify(url)})`);
     layer.classList.add('is-ready');
     viewport.dataset.waterStatus='active';
-    viewport.dataset.waterMode=zones.length?'geometry':'map-pixels';
+    viewport.dataset.waterMode=mode;
     const material=city?.waterMaterial||city?.water_material||'water';
     viewport.dataset.waterMaterial=material;
     stop=enableNaturalRiverWater(viewport,{material});
