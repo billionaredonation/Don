@@ -1,3 +1,4 @@
+import { isDistrictStreaming, enableDistrictStream } from '../../src/map/districtStream.js';
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import './mn-water.css';
 import { enableCityWater } from '../../src/map/universalCityWater.js';
@@ -1272,7 +1273,8 @@ register('home', async (root) => {
   document.body?.classList.toggle('mn-mobile-device-detected', isMobileGameplay);
   document.documentElement?.classList.toggle('mn-mobile-device-detected', isMobileGameplay);
 
-  const mapLayerHtml = isMobileGameplay
+  const districtStreaming = isDistrictStreaming(cityId);
+  const mapLayerHtml = districtStreaming ? '' : isMobileGameplay
     ? `
           <div
             class="gta-map-image gta-map-mobile-placeholder"
@@ -1517,7 +1519,7 @@ register('home', async (root) => {
 
   const stage = root.querySelector('.gta-map-stage');
   const viewport = root.querySelector('.gta-map-viewport');
-  const cleanupUniversalWater = enableCityWater(viewport, { city, mapSrc });
+  const cleanupUniversalWater = districtStreaming ? () => {} : enableCityWater(viewport, { city, mapSrc });
   const weatherLayer = root.querySelector('.gta-map-weather');
   const entities = root.querySelector('.gta-map-entities');
   const playerMarker = root.querySelector(`[data-player-id="${CSS.escape(String(localPlayerId))}"]`);
@@ -1573,6 +1575,7 @@ register('home', async (root) => {
   const mapControls = enableMapControls(stage, viewport, {
     cityId,
     mapSrc,
+    districtStreaming,
     focusX: playerPosition.x,
     focusY: playerPosition.y,
 
@@ -1586,6 +1589,8 @@ register('home', async (root) => {
       lowPower: isLowPowerDevice(),
     }),
   });
+
+  const cleanupDistrictStream = districtStreaming ? enableDistrictStream(viewport, { city, mapSrc, playerPosition, mobile: isMobileGameplay }) : () => {};
 
   const network = setupPlayerNetwork({
     cityId,
@@ -2505,6 +2510,7 @@ register('home', async (root) => {
   });
 
   root._cleanupHome = () => {
+    cleanupDistrictStream();
     cleanupUniversalWater();
     cleanupBalanceDiagnostics();
     root.dataset.destroyed = 'true';
