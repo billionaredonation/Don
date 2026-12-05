@@ -1,3 +1,4 @@
+import { isDistrictStreaming } from '../../src/map/districtStream.js';
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import { getCityLoadingImages, getDefaultLoadingImages } from '../../src/assets/maps/loading/cities/loadingAssets.js';
 // pages/preload/preload.js
@@ -621,7 +622,7 @@ function getLoadingSources(cityId) {
   const defaultImages = getDefaultLoadingImages();
   return [...new Set([
     ...(cityImages.length ? cityImages : defaultImages),
-    getCityMapUrl(cityId),
+    isDistrictStreaming(cityId) ? null : getCityMapUrl(cityId),
     ...defaultImages,
     getCityMapUrl('ukraine'),
   ].filter(Boolean))];
