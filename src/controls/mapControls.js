@@ -294,6 +294,7 @@ export function enableMapControls(stage, viewport, options = {}) {
   }
 
   function setupFallbackSingleImage() {
+    if (options.districtStreaming) { setRenderMode('district-stream'); return; }
     setRenderMode(mobile ? 'single-mobile-fallback' : 'single-desktop');
 
     const fallbackSrc =
@@ -352,6 +353,7 @@ export function enableMapControls(stage, viewport, options = {}) {
   }
 
   function setupMobileTileLayer() {
+    if (options.districtStreaming) { setRenderMode('district-stream'); return; }
     // SVG maps must never be replaced by stale PNG mobile tiles.
     if (options.forceSingleImage || /\.svg(?:[?#]|$)/i.test(String(fallbackMapSrc).split('?')[0])) {
       setupFallbackSingleImage();
