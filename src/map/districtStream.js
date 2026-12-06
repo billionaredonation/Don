@@ -2,9 +2,49 @@ import { enableNaturalRiverWater } from './naturalRiverWater.js';
 import { enableCityWater } from './universalCityWater.js';
 import './districtStream.css';
 
-const cityModules = import.meta.glob('../assets/maps/*/districtStream.js', { eager: true });
-const configs = new Map(Object.values(cityModules).filter(m => m.cityId && m.manifest && typeof m.getTexture === 'function').map(m => [m.cityId,m]));
+import { getCityMapAsset } from './cityMapAssets.js';
+// Optional configuration files only; never import city scripts or missing assets.
+const cityModules = import.meta.glob('../assets/maps/*/district-config.json', { eager: true, import: 'default' });
+function makeConfig(cityId, config) {
+  const { manifest, waterSvg = '', correctedVectors = {} } = config || {};
+  if (!Array.isArray(manifest?.districts) || !manifest.districts.length || !Number.isFinite(manifest.ratio) || manifest.ratio <= 0) return null;
+  const waterMask = waterSvg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(waterSvg) : '';
+function boundSvg(svg, maxSize) {
+  const tag = svg.match(/<svg\b[^>]*>/i)?.[0];
+  const vb = tag?.match(/\bviewBox=["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number);
+  if (!tag || vb?.length !== 4 || !(vb[2]>0 && vb[3]>0)) throw new Error('Invalid district SVG viewBox');
+  const scale = maxSize / Math.max(vb[2], vb[3]);
+  const resized = tag.replace(/\s(?:width|height)=["'][^"']*["']/gi, '').replace(/>$/, ` width="${Math.max(1,Math.round(vb[2]*scale))}" height="${Math.max(1,Math.round(vb[3]*scale))}">`);
+  return svg.replace(tag, resized);
+}
+function hasDistrictAssets() {
+  return Array.isArray(manifest?.districts) && manifest.districts.length > 0 && manifest.districts.every(d => Array.isArray(d.polygons) && (correctedVectors[d.id] || getCityMapAsset(cityId,d.id)));
+}
+async function getTexture(id, mobile, signal) {
+  if (!manifest.districts.some(d => d.id===id)) throw new Error('Unknown district '+id);
+  const maxSize=mobile?3072:4096;
+  let svg=correctedVectors[id];
+  if (!svg) {
+    const url=getCityMapAsset(cityId,id);
+    if (!url) throw new Error('Missing district '+id);
+    // Existing registry prefers SVG. Fetch only the requested district, never all seven images.
+    if (!/\.svg(?:[?#]|$)/i.test(url) && !url.startsWith('data:image/svg+xml')) return {url,release(){}};
+    const response=await fetch(url,{signal});
+    if(!response.ok)throw new Error('District HTTP '+response.status);
+    svg=await response.text();
+  }
+  if(signal?.aborted)throw new Error('District request cancelled');
+  const url=URL.createObjectURL(new Blob([boundSvg(svg,maxSize)],{type:'image/svg+xml'}));
+  return {url,release(){URL.revokeObjectURL(url);}};
+}
 
+  return { manifest, waterMask, hasDistrictAssets, getTexture };
+}
+const configs = new Map();
+for (const [path, config] of Object.entries(cityModules)) {
+  try { const id = path.split('/').at(-2); const entry = makeConfig(id, config); if(entry) configs.set(id,entry); }
+  catch (error) { console.warn('[district-stream] invalid configuration', path, error); }
+}
 export function isDistrictStreaming(cityId) {
   if (!configs.get(cityId)?.hasDistrictAssets?.() || new URLSearchParams(location.search).has('mnLegacyMap')) return false;
   try { return localStorage.getItem('mn:legacy-map') !== '1'; } catch { return true; }
@@ -44,12 +84,12 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     if(dead||failed)return; failed=true;
     for(const rec of [...records.values()])remove(rec);
     records.clear();queue=[];wanted.clear();
-    layer.style.backgroundImage=`url(${JSON.stringify(mapSrc)})`;layer.style.backgroundSize='contain';layer.style.backgroundPosition='center';
-    stopWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}
+    layer.style.backgroundImage=`url(${JSON.stringify(mapSrc)})`;layer.style.backgroundSize='100% 100%';layer.style.backgroundPosition='center';
+    try{stopWater();}catch(e){console.warn(e);}if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}
     fallbackWater=enableCityWater(viewport,{city,mapSrc});
     viewport.dataset.districtStream='fallback';
   };
-  if(water){water.style.setProperty('--mn-water-mask',`url(${JSON.stringify(waterMask)})`);water.classList.add('is-ready');try{stopWater=enableNaturalRiverWater(viewport,{material:city.waterMaterial||'water'});}catch(e){console.warn('[district-stream] water',e);}}
+  if(water && waterMask){water.style.setProperty('--mn-water-mask',`url(${JSON.stringify(waterMask)})`);water.classList.add('is-ready');try{stopWater=enableNaturalRiverWater(viewport,{material:city.waterMaterial||'water'});}catch(e){console.warn('[district-stream] water',e);}}
   function remove(rec){if(records.get(rec.id)!==rec)return; if(rec.status==='loading')running--;rec.status='removed';rec.controller.abort();clearTimeout(rec.timer);clearTimeout(rec.timeout);rec.el.onload=rec.el.onerror=null;rec.el.remove();rec.el.removeAttribute('src');rec.release?.();records.delete(rec.id);}
   function pump(){
     if(dead||failed)return;
