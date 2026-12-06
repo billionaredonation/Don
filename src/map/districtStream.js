@@ -18,7 +18,7 @@ function boundSvg(svg, maxSize) {
   return svg.replace(tag, resized);
 }
 function hasDistrictAssets() {
-  return Array.isArray(manifest?.districts) && manifest.districts.length > 0 && manifest.districts.every(d => Array.isArray(d.polygons) && (correctedVectors[d.id] || getCityMapAsset(cityId,d.id)));
+  return Array.isArray(manifest?.districts) && manifest.districts.length > 0 && manifest.districts.some(d => Array.isArray(d.polygons) && d.polygons.length && d.x<100&&d.y<100&&d.x+d.w>0&&d.y+d.h>0 && (correctedVectors[d.id] || getCityMapAsset(cityId,d.id)));
 }
 async function getTexture(id, mobile, signal) {
   if (!manifest.districts.some(d => d.id===id)) throw new Error('Unknown district '+id);
@@ -38,7 +38,7 @@ async function getTexture(id, mobile, signal) {
   return {url,release(){URL.revokeObjectURL(url);}};
 }
 
-  return { manifest, waterMask, hasDistrictAssets, getTexture };
+  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture:id=>Boolean(correctedVectors[id]||getCityMapAsset(cityId,id)) };
 }
 const configs = new Map();
 for (const [path, config] of Object.entries(cityModules)) {
@@ -71,11 +71,14 @@ function distance(x,y,d,ratio) {
 export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, mobile=false }={}) {
   if(!viewport||!isDistrictStreaming(city?.id))return ()=>{};
   const {manifest,waterMask,getTexture}=configs.get(city.id);
-  const {districts,ratio}=manifest;
+  const {ratio}=manifest;
+  const districts=manifest.districts.filter(d=>Array.isArray(d.polygons)&&d.polygons.length&&(d.x<100&&d.y<100&&d.x+d.w>0&&d.y+d.h>0)&&configs.get(city.id).hasTexture(d.id));
+  if(!districts.length)return ()=>{};
   // Distances are in percentage points of the projected city width.
   const widthMeters=Number(manifest.extent?.[2])-Number(manifest.extent?.[0]);
   const metersPerUnit=widthMeters>0?widthMeters/100:350;
-  const loadRadius=350/metersPerUnit, showRadius=100/metersPerUnit, unloadRadius=600/metersPerUnit;
+  const settings=manifest.streaming||{};
+  const loadRadius=(settings.loadMeters||350)/metersPerUnit, showRadius=(settings.showMeters||100)/metersPerUnit, unloadRadius=(settings.unloadMeters||600)/metersPerUnit;
   const retryAfter=new Map();
   let visibleWanted=new Set(), previousPrimary=null;
   let lastReadyId=null;
@@ -104,7 +107,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     while(running<2&&queue.length){
       const d=queue.shift();if(!wanted.has(d.id)||records.has(d.id))continue;
       const el=new Image();el.className='mn-district-image';el.alt='';el.decoding='async';el.draggable=false;
-      Object.assign(el.style,{left:`${d.x}%`,top:`${d.y}%`,width:`${d.w}%`,height:`${d.h}%`});
+      Object.assign(el.style,{left:`${d.x}%`,top:`${d.y}%`,width:`${d.w}%`,height:`${d.h}%`,zIndex:d.kind==='countryside'?'0':d.kind==='settlement'?'1':'2'});
       const rec={id:d.id,el,status:'loading',timer:0,timeout:0,controller:new AbortController(),release:null};records.set(d.id,rec);running++;
       function finish(ok){
         if(dead||failed||rec.status!=='loading')return;clearTimeout(rec.timeout);running--;el.onload=el.onerror=null;
@@ -124,7 +127,10 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     const x=Number(detail.x),y=Number(detail.y);if(!Number.isFinite(x)||!Number.isFinite(y))return;
     if(!force&&last&&Math.hypot(x-last.x,y-last.y)<0.12&&Math.abs(Number(detail.scale||1)-last.scale)<.02)return;
     last={...last,...detail,x,y,scale:Number(detail.scale||1)};
-    const ranked=districts.map(d=>({d,dist:distance(x,y,d,ratio)})).sort((a,b)=>a.dist-b.dist);
+    const rankKind=d=>d.kind==='countryside'?2:d.kind==='settlement'?1:0;
+    const ranked=districts.map(d=>{const lower=Math.hypot(Math.max(d.x-x,0,x-d.x-d.w),Math.max(d.y-y,0,y-d.y-d.h)*ratio);return {d,dist:lower>unloadRadius?lower:distance(x,y,d,ratio),approx:lower>unloadRadius};}).sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));
+    // Outside all nearby polygons, refine approximate candidates before choosing the closest.
+    if(ranked[0].approx){for(const v of ranked){if(v.approx){v.dist=distance(x,y,v.d,ratio);v.approx=false;}}ranked.sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));}
     const primary=ranked[0].d;activeId=primary.id;viewport.dataset.activeDistrict=activeId;
     const primaryReady=records.get(activeId)?.status==='ready';
     if(primaryReady)lastReadyId=activeId;
@@ -138,7 +144,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
       const dist=ranked.find(v=>v.d.id===rec.id)?.dist??Infinity;
       if(wanted.has(rec.id)||(rec.status==='ready'&&dist<=unloadRadius)){
         clearTimeout(rec.timer);rec.timer=0;
-        if(rec.status==='ready'&&visibleWanted.has(rec.id))rec.el.classList.add('is-visible');
+        if(rec.status==='ready'){if(visibleWanted.has(rec.id))rec.el.classList.add('is-visible');else if(dist>loadRadius)rec.el.classList.remove('is-visible');}
         continue;
       }
       if(rec.status==='loading'){remove(rec);continue;}
