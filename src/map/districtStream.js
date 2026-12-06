@@ -81,6 +81,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   const loadRadius=(settings.loadMeters||350)/metersPerUnit, showRadius=(settings.showMeters||100)/metersPerUnit, unloadRadius=(settings.unloadMeters||600)/metersPerUnit;
   const retryAfter=new Map();
   let visibleWanted=new Set(), previousPrimary=null;
+  let keepWanted=new Set();
   let lastReadyId=null;
 
   const stage=viewport.closest('.gta-map-stage');
@@ -112,7 +113,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
       function finish(ok){
         if(dead||failed||rec.status!=='loading')return;clearTimeout(rec.timeout);running--;el.onload=el.onerror=null;
         if(!ok){rec.status='error';remove(rec);retryAfter.set(d.id,Date.now()+5000);console.warn('[district-stream] failed',d.id);if(!started && d.id===activeId)fallback();else pump();return;}
-        rec.status='ready';if(!wanted.has(d.id)){remove(rec);pump();return;}
+        rec.status='ready';if(!wanted.has(d.id)&&!keepWanted.has(d.id)){remove(rec);pump();return;}
         layer.append(el);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!dead&&records.get(d.id)===rec&&visibleWanted.has(d.id))el.classList.add('is-visible');}));
         if(!started){started=true;viewport.dataset.districtStream='ready';}
         if(last)update(last,true);
@@ -122,11 +123,33 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
       Promise.resolve().then(()=>getTexture(d.id,mobile,rec.controller.signal)).then(asset=>{if(dead||failed||records.get(d.id)!==rec){asset.release?.();return;}rec.release=asset.release;el.src=asset.url;}).catch(()=>finish(false));
     }
   }
+  // Camera bounds use the actual applied transform, not the player-centered target.
+  // Logical axes remain correct even when Telegram rotates the whole stage.
+  function cameraBounds(){
+    const w=viewport.offsetWidth,h=viewport.offsetHeight;
+    const sw=stage?.clientWidth,sh=stage?.clientHeight;
+    const transform=viewport.style.transform||'';
+    const m=transform.match(/translate3d\(\s*([-\d.]+)px,\s*([-\d.]+)px,\s*0(?:px)?\s*\)\s*scale\(\s*([\d.]+)\s*\)/);
+    if(!m||!w||!h||!sw||!sh||!(Number(m[3])>0))return null;
+    const tx=Number(m[1]),ty=Number(m[2]),scale=Number(m[3]);
+    const px=100/(w*scale),py=100/(h*scale);
+    return {left:50+(-sw/2-tx)*px,right:50+(sw/2-tx)*px,
+      top:50+(-sh/2-ty)*py,bottom:50+(sh/2-ty)*py,px,py};
+  }
+  function intersectsCamera(d,b,pad){
+    if(!b)return false;
+    return d.x<=b.right+pad*b.px && d.x+d.w>=b.left-pad*b.px &&
+      d.y<=b.bottom+pad*b.py && d.y+d.h>=b.top-pad*b.py;
+  }
+  // Decode before the reveal band; retain a wider hysteresis band behind it.
+  const revealPad=mobile?100:140, preloadPad=mobile?260:360, retainPad=mobile?420:560;
   function update(detail,force=false){
     if(dead||failed)return;
     const x=Number(detail.x),y=Number(detail.y);if(!Number.isFinite(x)||!Number.isFinite(y))return;
-    if(!force&&last&&Math.hypot(x-last.x,y-last.y)<0.12&&Math.abs(Number(detail.scale||1)-last.scale)<.02)return;
-    last={...last,...detail,x,y,scale:Number(detail.scale||1)};
+    const b=cameraBounds();
+    const cameraKey=b?[b.left,b.top,b.right,b.bottom].map(v=>Math.round(v*100)).join(':'):'';
+    if(!force&&last&&cameraKey===last.cameraKey&&Math.hypot(x-last.x,y-last.y)<0.12&&Math.abs(Number(detail.scale||1)-last.scale)<.02)return;
+    last={...last,...detail,x,y,scale:Number(detail.scale||1),cameraKey};
     const rankKind=d=>d.kind==='countryside'?2:d.kind==='settlement'?1:0;
     const ranked=districts.map(d=>{const lower=Math.hypot(Math.max(d.x-x,0,x-d.x-d.w),Math.max(d.y-y,0,y-d.y-d.h)*ratio);return {d,dist:lower>unloadRadius?lower:distance(x,y,d,ratio),approx:lower>unloadRadius};}).sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));
     // Outside all nearby polygons, refine approximate candidates before choosing the closest.
@@ -135,20 +158,31 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     const primaryReady=records.get(activeId)?.status==='ready';
     if(primaryReady)lastReadyId=activeId;
     if(previousPrimary!==activeId){previousPrimary=activeId;}
-    visibleWanted=new Set(ranked.filter((v,i)=>i===0||v.dist<=showRadius).map(v=>v.d.id));
-    wanted=new Set(ranked.filter((v,i)=>i===0||v.dist<=loadRadius).map(v=>v.d.id));
-    // Keep the last usable district until the destination is decoded, even after a teleport.
-    if(!primaryReady&&lastReadyId){wanted.add(lastReadyId);visibleWanted.add(lastReadyId);}
-    queue=ranked.filter(v=>wanted.has(v.d.id)&&!records.has(v.d.id)&&(started||v.d.id===primary.id)&&(!retryAfter.has(v.d.id)||retryAfter.get(v.d.id)<=Date.now())).map(v=>v.d);
+    const screenIds=new Set(ranked.filter(v=>intersectsCamera(v.d,b,0)).map(v=>v.d.id));
+    visibleWanted=new Set(ranked.filter((v,i)=>i===0||intersectsCamera(v.d,b,revealPad)||(!b&&v.dist<=showRadius)).map(v=>v.d.id));
+    wanted=new Set(ranked.filter((v,i)=>i===0||intersectsCamera(v.d,b,preloadPad)||(!b&&v.dist<=loadRadius)).map(v=>v.d.id));
+    keepWanted=new Set(ranked.filter((v,i)=>i===0||intersectsCamera(v.d,b,retainPad)||(!b&&v.dist<=unloadRadius)).map(v=>v.d.id));
+    // Never hide the previous usable district while the destination is decoding.
+    if(!primaryReady&&lastReadyId){wanted.add(lastReadyId);visibleWanted.add(lastReadyId);keepWanted.add(lastReadyId);}
+    // First request the player's district, then all visible chunks before offscreen prefetch.
+    const priority=v=>v.d.id===activeId?0:screenIds.has(v.d.id)?1:visibleWanted.has(v.d.id)?2:3;
+    queue=ranked.filter(v=>wanted.has(v.d.id)&&!records.has(v.d.id)&&(started||v.d.id===primary.id)&&(!retryAfter.has(v.d.id)||retryAfter.get(v.d.id)<=Date.now())).sort((a,b)=>priority(a)-priority(b)||a.dist-b.dist).map(v=>v.d);
     for(const rec of [...records.values()]){
-      const dist=ranked.find(v=>v.d.id===rec.id)?.dist??Infinity;
-      if(wanted.has(rec.id)||(rec.status==='ready'&&dist<=unloadRadius)){
+      if(wanted.has(rec.id)||keepWanted.has(rec.id)){
         clearTimeout(rec.timer);rec.timer=0;
-        if(rec.status==='ready'){if(visibleWanted.has(rec.id))rec.el.classList.add('is-visible');else if(dist>loadRadius)rec.el.classList.remove('is-visible');}
+        if(rec.status==='ready'&&visibleWanted.has(rec.id))rec.el.classList.add('is-visible');
+        // Once visible, retain opacity until fully outside the retention band.
         continue;
       }
       if(rec.status==='loading'){remove(rec);continue;}
-      if(rec.status==='ready'&&!rec.timer){rec.el.classList.remove('is-visible');rec.timer=setTimeout(()=>{rec.timer=0;if(!wanted.has(rec.id)&&!dead)remove(rec);},650);}
+      if(rec.status==='ready'&&!rec.timer){rec.el.classList.remove('is-visible');rec.timer=setTimeout(()=>{
+        rec.timer=0;if(dead||records.get(rec.id)!==rec)return;
+        const d=districts.find(v=>v.id===rec.id);
+        if(wanted.has(rec.id)||keepWanted.has(rec.id)||intersectsCamera(d,cameraBounds(),retainPad)){
+          if(d&&intersectsCamera(d,cameraBounds(),revealPad))rec.el.classList.add('is-visible');return;
+        }
+        remove(rec);
+      },650);}
     }
     pump();
   }
@@ -158,6 +192,6 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   viewport.dataset.districtStream='loading';
   update({x:playerPosition?.x??50,y:playerPosition?.y??50},true);
   // Refresh after initial decoding (including if the player stands still), and track camera/resize.
-  const interval=setInterval(()=>{if(last)update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},true);},250);
+  const interval=setInterval(()=>{if(last)update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},true);},100);
   return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
 }
