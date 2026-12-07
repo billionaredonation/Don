@@ -73,10 +73,10 @@ jobs:
           find dist -type f | wc -l
 
           echo "---- largest files ----"
-          find dist -type f -printf '%s %p\n' | sort -nr | head -30 | awk '{ size=$1; $1=""; printf "%.2f MB %s\n", size/1024/1024, $0 }'
+          find dist -type f -printf '%s %p\n' | sort -nr | awk 'NR <= 30 { size=$1; $1=""; printf "%.2f MB %s\n", size/1024/1024, $0 }'
 
           echo "---- symlink check ----"
-          if find dist -type l | grep -q .; then
+          if [ -n "$(find dist -type l -print -quit)" ]; then
             echo "GitHub Pages artifact cannot contain symlinks:"
             find dist -type l -print
             exit 1
