@@ -86,6 +86,16 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
 
   const stage=viewport.closest('.gta-map-stage');
   const layer=document.createElement('div'); layer.className='mn-district-layer'; layer.setAttribute('aria-hidden','true');
+  // This overview uses the same projected world bounds as the detail tiles.
+  // Keep the full terrain backdrop below the separate water mask.
+  const overviewUrl=getCityMapAsset(city.id,'district-overview');
+  const overview=overviewUrl?document.createElement('div'):null;
+  if(overview){
+    overview.className='mn-district-overview';
+    overview.setAttribute('aria-hidden','true');
+    overview.style.backgroundImage=`url(${JSON.stringify(overviewUrl)})`;
+    viewport.prepend(overview);
+  }
   viewport.prepend(layer);
   const attribution=document.createElement('span');attribution.className='mn-district-attribution';attribution.textContent='© OpenStreetMap contributors';stage?.append(attribution);
   const water=viewport.querySelector('.gta-map-animated-water');
@@ -107,15 +117,26 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     if(dead||failed)return;
     while(running<2&&queue.length){
       const d=queue.shift();if(!wanted.has(d.id)||records.has(d.id))continue;
-      const el=new Image();el.className='mn-district-image';el.alt='';el.decoding='async';el.draggable=false;
-      Object.assign(el.style,{left:`${d.x}%`,top:`${d.y}%`,width:`${d.w}%`,height:`${d.h}%`,zIndex:d.kind==='countryside'?'0':d.kind==='settlement'?'1':'2'});
+      const el=new Image();el.className=overview?'mn-district-image mn-district-image--aligned':'mn-district-image';el.alt='';el.decoding='async';el.draggable=false;
+      const z=overview&&d.kind==='district'?'3':d.kind==='countryside'?'0':d.kind==='settlement'?'1':'2';
+      Object.assign(el.style,{left:`${d.x}%`,top:`${d.y}%`,width:`${d.w}%`,height:`${d.h}%`,zIndex:z});
       const rec={id:d.id,el,status:'loading',timer:0,timeout:0,controller:new AbortController(),release:null};records.set(d.id,rec);running++;
       function finish(ok){
         if(dead||failed||rec.status!=='loading')return;clearTimeout(rec.timeout);running--;el.onload=el.onerror=null;
-        if(!ok){rec.status='error';remove(rec);retryAfter.set(d.id,Date.now()+5000);console.warn('[district-stream] failed',d.id);if(!started && d.id===activeId)fallback();else pump();return;}
+        if(!ok){
+          rec.status='error';remove(rec);retryAfter.set(d.id,Date.now()+5000);
+          console.warn('[district-stream] failed',d.id);
+          if(!started&&d.id===activeId){
+            if(!overview){fallback();return;}
+            started=true;
+            viewport.dataset.districtStream='overview';
+            if(last)update(last,true);
+          }
+          pump();return;
+        }
         rec.status='ready';if(!wanted.has(d.id)&&!keepWanted.has(d.id)){remove(rec);pump();return;}
         layer.append(el);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!dead&&records.get(d.id)===rec&&visibleWanted.has(d.id))el.classList.add('is-visible');}));
-        if(!started){started=true;viewport.dataset.districtStream='ready';}
+        if(!started||viewport.dataset.districtStream==='overview'){started=true;viewport.dataset.districtStream='ready';}
         if(last)update(last,true);
         pump();
       }
@@ -193,5 +214,5 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   update({x:playerPosition?.x??50,y:playerPosition?.y??50},true);
   // Refresh after initial decoding (including if the player stands still), and track camera/resize.
   const interval=setInterval(()=>{if(last)update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},true);},100);
-  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
+  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
 }
