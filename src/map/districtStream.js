@@ -3,12 +3,25 @@ import { enableCityWater } from './universalCityWater.js';
 import './districtStream.css';
 
 import { getCityMapAsset } from './cityMapAssets.js';
+import { createTilePackReader } from './districtTilePacks.js';
 // Optional configuration files only; never import city scripts or missing assets.
 const cityModules = import.meta.glob('../assets/maps/*/district-config.json', { eager: true, import: 'default' });
+const packIndexes = import.meta.glob('../assets/maps/*/district-packs.json', { eager: true, import: 'default' });
+const packUrls = import.meta.glob('../assets/maps/*/tile-packs/*.mnpack', { eager: true, query: '?url', import: 'default' });
+const readPackedTile = createTilePackReader();
 function makeConfig(cityId, config) {
   const { manifest, waterSvg = '', correctedVectors = {} } = config || {};
   if (!Array.isArray(manifest?.districts) || !manifest.districts.length || !Number.isFinite(manifest.ratio) || manifest.ratio <= 0) return null;
   const waterMask = waterSvg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(waterSvg) : '';
+const packIndex=packIndexes[`../assets/maps/${cityId}/district-packs.json`];
+const packedTiles=new Map();
+if(packIndex?.version===1){
+  for(const [id,[name,offset,length]] of Object.entries(packIndex.tiles||{})){
+    const url=packUrls[`../assets/maps/${cityId}/tile-packs/${name}.mnpack`];
+    if(url&&packIndex.packs?.[name])packedTiles.set(id,{url,offset,length,size:packIndex.packs[name].size});
+  }
+}
+const hasTexture=id=>Boolean(correctedVectors[id]||packedTiles.has(id)||getCityMapAsset(cityId,id));
 function boundSvg(svg, maxSize) {
   const tag = svg.match(/<svg\b[^>]*>/i)?.[0];
   const vb = tag?.match(/\bviewBox=["']([^"']+)["']/i)?.[1]?.trim().split(/[ ,]+/).map(Number);
@@ -18,13 +31,15 @@ function boundSvg(svg, maxSize) {
   return svg.replace(tag, resized);
 }
 function hasDistrictAssets() {
-  return Array.isArray(manifest?.districts) && manifest.districts.length > 0 && manifest.districts.some(d => Array.isArray(d.polygons) && d.polygons.length && d.x<100&&d.y<100&&d.x+d.w>0&&d.y+d.h>0 && (correctedVectors[d.id] || getCityMapAsset(cityId,d.id)));
+  return manifest.districts.some(d => Array.isArray(d.polygons) && d.polygons.length && d.x<100&&d.y<100&&d.x+d.w>0&&d.y+d.h>0 && hasTexture(d.id));
 }
 async function getTexture(id, mobile, signal) {
   if (!manifest.districts.some(d => d.id===id)) throw new Error('Unknown district '+id);
   const maxSize=mobile?3072:4096;
   let svg=correctedVectors[id];
   if (!svg) {
+    const packed=packedTiles.get(id);
+    if(packed) return readPackedTile(packed.url,packed.size,packed.offset,packed.length,signal);
     const url=getCityMapAsset(cityId,id);
     if (!url) throw new Error('Missing district '+id);
     // Existing registry prefers SVG. Fetch only the requested district, never all seven images.
@@ -38,7 +53,7 @@ async function getTexture(id, mobile, signal) {
   return {url,release(){URL.revokeObjectURL(url);}};
 }
 
-  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture:id=>Boolean(correctedVectors[id]||getCityMapAsset(cityId,id)) };
+  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture };
 }
 const configs = new Map();
 for (const [path, config] of Object.entries(cityModules)) {
@@ -216,4 +231,3 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   const interval=setInterval(()=>{if(last)update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},true);},100);
   return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
 }
-
