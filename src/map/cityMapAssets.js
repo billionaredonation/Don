@@ -48,7 +48,7 @@ export function getCityMapAsset(cityId, kind = 'map') {
   return null;
 }
 export function getCityMapUrl(cityId) {
-  return getCityMapAsset(cityId) || getCityMapAsset('ukraine');
+  return getCityMapAsset(cityId) || getCityMapAsset(cityId,'district-overview') || getCityMapAsset('ukraine');
 }
 export function getCityRoadsUrl(cityId) {
   return getCityMapAsset(cityId, 'roads');
