@@ -216,3 +216,4 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   const interval=setInterval(()=>{if(last)update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},true);},100);
   return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
 }
+
