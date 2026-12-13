@@ -53,7 +53,7 @@ async function getTexture(id, mobile, signal) {
   return {url,release(){URL.revokeObjectURL(url);}};
 }
 
-  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture };
+  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture, hasPackedTiles:packedTiles.size>0 };
 }
 const configs = new Map();
 for (const [path, config] of Object.entries(cityModules)) {
@@ -61,7 +61,11 @@ for (const [path, config] of Object.entries(cityModules)) {
   catch (error) { console.warn('[district-stream] invalid configuration', path, error); }
 }
 export function isDistrictStreaming(cityId) {
-  if (!configs.get(cityId)?.hasDistrictAssets?.() || new URLSearchParams(location.search).has('mnLegacyMap')) return false;
+  const config=configs.get(cityId);
+  if (!config?.hasDistrictAssets()) return false;
+  // Packed maps cannot opt back into a legacy image that may not exist.
+  if (config.hasPackedTiles || (!getCityMapAsset(cityId) && getCityMapAsset(cityId,'district-overview'))) return true;
+  if (new URLSearchParams(location.search).has('mnLegacyMap')) return false;
   try { return localStorage.getItem('mn:legacy-map') !== '1'; } catch { return true; }
 }
 function insideRing(x, y, ring) {
