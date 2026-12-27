@@ -79,6 +79,11 @@ for (const [path, config] of Object.entries(cityModules)) {
   try { const id = path.split('/').at(-2); const entry = makeConfig(id, config); if(entry) configs.set(id,entry); }
   catch (error) { console.warn('[district-stream] invalid configuration', path, error); }
 }
+export function getDistrictAtlas(cityId) {
+  const entry = configs.get(cityId);
+  if (!entry?.hasPackedTiles) return null;
+  return { manifest: entry.manifest, getTexture: entry.getTexture, waterMask: entry.waterMask };
+}
 export function isDistrictStreaming(cityId) {
   const config=configs.get(cityId);
   if (!config?.hasDistrictAssets()) return false;
@@ -229,7 +234,12 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
       for (const d of districts) ranked.push({d,dist:distance(x,y,d,ratio)});
     }
     ranked.sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));
-    const primary=ranked[0].d;activeId=primary.id;viewport.dataset.activeDistrict=activeId;
+    const primary=ranked[0].d;
+    if (activeId !== primary.id) {
+      activeId=primary.id;
+      viewport.dataset.activeDistrict=activeId;
+      viewport.dispatchEvent(new CustomEvent('mn:district-change', { detail: { id: activeId } }));
+    }
     const primaryReady=records.get(activeId)?.status==='ready';
     if(primaryReady)lastReadyId=activeId;
 
