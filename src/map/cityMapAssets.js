@@ -62,5 +62,5 @@ export function resolveLegacyMapName(value) {
   const mapped = LEGACY_NAMES[basename];
   if (!mapped) return null;
   const [cityId, file] = mapped.split('/');
-  return file === 'map.png' ? getCityMapAsset(cityId) : ASSETS[PREFIX + mapped] || null;
+  return file === 'map.png' ? (getCityMapAsset(cityId) || getCityMapAsset(cityId, 'district-overview')) : ASSETS[PREFIX + mapped] || null;
 }
