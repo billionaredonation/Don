@@ -227,7 +227,7 @@ const CITY_MAP_RATIOS = {
   rivne: 0.666667,
   sumy: 0.666667,
   ternopil: 0.666667,
-  kharkiv: 0.666667,
+  kharkiv: 69539 / 67427, // Height / width of the projected Kharkiv map.
   kherson: 0.666667,
   khmelnytskyi: 0.666667,
   cherkasy: 0.666667,
