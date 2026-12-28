@@ -1171,7 +1171,7 @@ export function enableMobileJoystick(
   window.addEventListener('mn:house-spawn-picker-opened', pauseForHouseSpawnPicker);
   window.addEventListener('mn:player-sprint-availability-changed', handleSprintAvailabilityChanged);
   window.addEventListener('mn:player-controls-lock-changed', handlePlayerControlsLockChanged);
-  window.addEventListener('mn:kharkiv-map-open', pauseForHouseSpawnPicker);
+  window.addEventListener('mn:city-map-open', pauseForHouseSpawnPicker);
   document.addEventListener('visibilitychange', handleVisibilityChange);
 
   syncViewportSize();
@@ -1206,7 +1206,7 @@ export function enableMobileJoystick(
     window.removeEventListener('mn:house-spawn-picker-opened', pauseForHouseSpawnPicker);
     window.removeEventListener('mn:player-sprint-availability-changed', handleSprintAvailabilityChanged);
     window.removeEventListener('mn:player-controls-lock-changed', handlePlayerControlsLockChanged);
-    window.removeEventListener('mn:kharkiv-map-open', pauseForHouseSpawnPicker);
+    window.removeEventListener('mn:city-map-open', pauseForHouseSpawnPicker);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
 
     clearInterval(heartbeatTimer);
