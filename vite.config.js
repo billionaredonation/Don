@@ -1,6 +1,9 @@
 import { defineConfig } from 'vite';
 import { existsSync, readFileSync } from 'node:fs';
 
+// Temporary local map travel. Set to false and rebuild to remove the entry and button.
+const CITY_TRAVEL = true;
+
 const BUILD_ID = String(
   process.env.GITHUB_SHA ||
   process.env.VITE_BUILD_ID ||
@@ -37,9 +40,11 @@ function buildSynchronizationPlugin() {
 
 export default defineConfig({
   root: '.',
+  define: { __MN_CITY_TRAVEL__: JSON.stringify(CITY_TRAVEL) },
   base: '/Don/',
   plugins: [buildSynchronizationPlugin()],
   build: {
+    rollupOptions: { input: CITY_TRAVEL ? ['index.html', 'travel.html'] : ['index.html'] },
     outDir: 'dist',
     emptyOutDir: true,
   },
