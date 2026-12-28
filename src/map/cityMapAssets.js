@@ -47,8 +47,13 @@ export function getCityMapAsset(cityId, kind = 'map') {
   }
   return null;
 }
+// The city picker, quests and streaming fallback must use the same geography.
+function localMap(cityId) {
+  return getCityMapAsset(cityId, 'atlas-overview') ||
+    getCityMapAsset(cityId, 'district-overview') || getCityMapAsset(cityId);
+}
 export function getCityMapUrl(cityId) {
-  return getCityMapAsset(cityId) || getCityMapAsset(cityId,'district-overview') || getCityMapAsset('ukraine');
+  return localMap(cityId) || getCityMapAsset('ukraine');
 }
 export function getCityRoadsUrl(cityId) {
   return getCityMapAsset(cityId, 'roads');
@@ -62,5 +67,5 @@ export function resolveLegacyMapName(value) {
   const mapped = LEGACY_NAMES[basename];
   if (!mapped) return null;
   const [cityId, file] = mapped.split('/');
-  return file === 'map.png' ? (getCityMapAsset(cityId) || getCityMapAsset(cityId, 'district-overview')) : ASSETS[PREFIX + mapped] || null;
+  return file === 'map.png' ? localMap(cityId) : ASSETS[PREFIX + mapped] || null;
 }
