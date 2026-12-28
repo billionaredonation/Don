@@ -1,6 +1,7 @@
+import { mountCityTravel } from '../../src/travel/launcher.js';
 import { enableCityAtlas } from '../../src/map/kharkivAtlas.js';
 import { isDistrictStreaming, enableDistrictStream, getDistrictAtlas } from '../../src/map/districtStream.js';
-import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
+import { getCityMapAsset, getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import './mn-water.css';
 import { enableCityWater } from '../../src/map/universalCityWater.js';
 import { enableBalanceDiagnostics } from '../../src/diagnostics/balanceDiagnostics.js';
@@ -231,7 +232,7 @@ const CITY_MAP_RATIOS = {
   kharkiv: getDistrictAtlas('kharkiv')?.manifest.ratio ?? 69539 / 67427,
   kherson: 0.666667,
   khmelnytskyi: 0.666667,
-  cherkasy: 0.666667,
+  cherkasy: 1086 / 1448,
   chernihiv: 0.666667,
   chernivtsi: 0.666667,
 };
@@ -741,7 +742,7 @@ function setupInteriorExitReturn({
 }
 
 function getCityMap(city) {
-  return getCityMapUrl(city?.id);
+  return getCityMapAsset(city?.id) || getCityMapUrl(city?.id);
 }
 
 function getCityMapRatio(cityId) {
@@ -1267,10 +1268,9 @@ register('home', async (root) => {
 
   const districtStreaming = isDistrictStreaming(cityId);
   const atlas = districtStreaming ? getDistrictAtlas(cityId) : null;
-  const terrain = atlas?.manifest.areas?.length ? atlas : null;
-  const mapSrc = terrain?.overviewUrl || getCityMap(city);
+  const mapSrc = atlas?.overviewUrl || getCityMap(city);
   const isMobileGameplay = isMobileGameplayDevice();
-  const cityMapRatio = terrain?.manifest.ratio ?? getCityMapRatio(cityId);
+  const cityMapRatio = atlas?.manifest.ratio ?? getCityMapRatio(cityId);
 
   document.body?.classList.toggle('mn-desktop-game-enabled', !isMobileGameplay);
   document.documentElement?.classList.toggle('mn-desktop-game-enabled', !isMobileGameplay);
@@ -2516,7 +2516,9 @@ register('home', async (root) => {
     playerId: localPlayerId,
   });
 
+  const cleanupTravel = typeof __MN_CITY_TRAVEL__ !== 'undefined' && __MN_CITY_TRAVEL__ ? mountCityTravel(root, cityId) : null;
   root._cleanupHome = () => {
+    cleanupTravel?.();
     cleanupAtlas?.();
     cleanupDistrictStream();
     cleanupUniversalWater();
