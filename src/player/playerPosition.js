@@ -558,6 +558,7 @@ export async function getOrCreatePlayerPosition(cityId, nickname) {
 }
 
 export async function updatePlayerPosition({ cityId, nickname, x, y, angle = 0 }) {
+  if (window.__MN_CITY_TRAVEL_PENDING__) return null;
   const playerId = getLocalPlayerId();
   const sessionId = getSessionId();
   const safeNickname = getSafeNickname(nickname);
@@ -590,9 +591,10 @@ export async function updatePlayerPosition({ cityId, nickname, x, y, angle = 0 }
 
   const { error } = await supabase
     .from('player_positions')
-    .upsert(nextPosition, {
-      onConflict: 'player_id',
-    });
+    .update(nextPosition)
+    .eq('player_id', playerId)
+    .eq('city_id', cityId)
+    .eq('session_id', sessionId);
 
   if (error) throw error;
 
