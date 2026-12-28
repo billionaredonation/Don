@@ -1,0 +1,93 @@
+:root {
+  color-scheme:dark; font:14px/1.35 system-ui,sans-serif; color:#f6fafc;
+  --surface:#102431f5;--line:#ffffff26;--accent:#78e7c2;
+  --x:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --y:max(12px,env(safe-area-inset-top));--bottom:max(16px,env(safe-area-inset-bottom));
+}
+* {box-sizing:border-box}
+body {margin:0;overscroll-behavior:none;background:#142937}
+body,.home {width:100%;height:100vh;height:100dvh;overflow:hidden;user-select:none}
+[hidden]{display:none!important}
+button,input {font:inherit;color:inherit}
+button {border:1px solid var(--line);border-radius:13px;font-weight:650;cursor:pointer;background:var(--surface);touch-action:manipulation;min-height:42px;padding:0 14px}
+button:active {background:#234454}
+:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+.gta-map-stage {position:absolute;inset:0;overflow:hidden;cursor:crosshair;touch-action:none;isolation:isolate}
+.gta-map-image {max-width:none;max-height:none}
+.tr-pin {position:absolute;transform:translate(-50%,-50%) scale(var(--map-entity-scale,1));width:21px;height:21px;background:#1564ec;border:3px solid white;border-radius:50%;box-shadow:0 0 0 8px #2268e537,0 1px 5px #16386699}
+.tr-pin::after {content:"";position:absolute;inset:-13px;transform:rotate(var(--bearing,0deg));background:#0d51c9;clip-path:polygon(50% 0,66% 21%,34% 21%)}
+.tr-top,.tr-track,.tr-help,#status,#stick {position:fixed;z-index:90}
+.tr-top {display:flex;align-items:flex-start;gap:8px;top:var(--y);left:var(--x);right:var(--x);pointer-events:none}
+.tr-top button {pointer-events:auto;box-shadow:0 3px 14px #0002}
+#cities {display:flex;align-items:center;gap:9px}
+#cities svg {color:var(--accent)}
+#cities b {font-weight:500;line-height:1;transform:translateY(-3px);font-size:19px}
+#back {margin-left:auto}
+.home .tr-top .kh-open {position:static;transform:none;min-height:42px;max-width:245px;font-size:13px}
+.tr-track {bottom:var(--bottom);right:var(--x);display:flex;gap:12px;align-items:center;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:0 4px 20px #0002}
+.tr-track small,#picker header small {display:block;color:var(--accent);font-weight:750;font-size:10px;letter-spacing:1.35px}
+.tr-track output {display:block;font:600 13px/1.6 ui-monospace,monospace;white-space:pre}
+#spawn {background:#294353;padding:0 12px;font-size:13px;min-height:38px;border-radius:10px}
+.tr-help {bottom:calc(var(--bottom) + 10px);left:var(--x);font-size:12px;padding:10px 14px;border-radius:12px;background:var(--surface);pointer-events:none}
+#status {top:50%;left:50%;transform:translate(-50%,-50%)}
+#stick {display:none;align-items:center;justify-content:center;bottom:calc(var(--bottom) + 8px);left:calc(var(--x) + 8px);width:104px;height:104px;border:2px solid #fff9;border-radius:50%;background:#10243177;touch-action:none;box-shadow:0 3px 12px #0002}
+#stick i {width:40px;height:40px;background:#f8fffe;border:4px solid #78e7c2;border-radius:50%;box-shadow:0 2px 6px #0004}
+.home .mn-district-attribution {z-index:95;background:#122231af;padding:2px 6px;border-radius:5px}
+#picker {width:min(770px,calc(100vw - 2 * var(--x)));max-width:none;
+  max-height:calc(100dvh - var(--y) - var(--bottom));padding:22px;border-radius:24px;
+  background:#10212efc;color:inherit;border:1px solid #ffffff2b;box-shadow:0 20px 70px #0005}
+#picker[open] {display:flex;flex-direction:column;gap:16px;overflow:hidden}
+#picker::backdrop {background:#07152180;backdrop-filter:blur(5px)}
+#picker header,#picker footer,.tr-search {display:flex;align-items:center;justify-content:space-between;gap:10px}
+#picker h1 {font-size:clamp(20px,3vw,26px);letter-spacing:-.7px;margin:3px 0 0}
+#dismiss {border-radius:50%;padding:0;width:42px;flex-shrink:0;font:24px/1 system-ui}
+#search {border:1px solid var(--line);border-radius:12px;background:#0a1924;padding:0 14px;height:42px;min-width:0;flex:1;font-size:16px;user-select:text}
+#search::placeholder {color:#9aafbd}
+#filter[aria-pressed=true] {color:#092d26;background:var(--accent)}
+#choices {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;overflow:auto;overscroll-behavior:contain;scrollbar-color:#506875 transparent;scrollbar-width:thin;padding:3px}
+#choices button {display:flex;align-items:center;gap:6px;min-height:47px;padding:0 11px;background:#ffffff09;border-color:#ffffff12;text-align:left;line-height:1.2}
+#choices span {margin-right:auto;overflow-wrap:anywhere}
+#choices small {color:#a7cddf;font-size:10px;font-weight:550}
+#choices b {color:#9fb4c2;font-size:18px;font-weight:500}
+#choices button[aria-current=true] {background:#77e6bf18;border-color:#77e6bf80;color:var(--accent)}
+#choices button[aria-current=true] b {color:inherit;font-size:14px}
+#choices p {grid-column:1/-1;color:#c8d8e2;text-align:center}
+#picker footer {color:#a7bdcb;font-size:12px;padding:0 3px}
+@media (hover:hover) {#choices button:hover,#spawn:hover,button:hover {background:#274656;border-color:#83bce4}}
+@media (pointer:coarse),(max-width:730px) {
+  #stick {display:flex}
+  .tr-help {display:none}
+}
+@media (max-width:640px) {
+  #choices {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #picker {padding:12px;border-radius:18px}
+  #picker[open] {gap:11px}
+  #choices button {padding:4px 8px;font-size:13px}
+  .home .tr-top .kh-open {position:absolute;left:0;top:49px;min-height:35px}
+  .tr-track {padding:6px 6px 6px 9px;gap:6px}
+  .tr-track small {font-size:8px;letter-spacing:1px}
+  .tr-track output {font-size:11px}
+  #spawn,#filter {font-size:12px;padding:0 9px}
+  #stick {width:88px;height:88px;left:var(--x)}
+  #stick i {width:34px;height:34px}
+}
+@media (max-height:510px) {
+  #picker {padding:12px 18px;border-radius:18px}
+  #picker[open] {gap:9px}
+  #picker header small {display:none}
+  #picker h1 {font-size:20px;margin:0}
+  #picker button,#choices button {min-height:38px}
+  #search {height:38px}
+}
+@media (max-width:370px) {
+  #picker footer {font-size:10px}
+  #choices small {display:none}
+  #cities,#back {padding:0 8px;font-size:12px}
+  #stick {width:76px;height:76px}
+}
+@media (max-width:440px) {
+  #choices button {display:grid;grid-template-columns:1fr auto;gap:1px 5px}
+  #choices small {grid-column:1;grid-row:2;text-align:left}
+  #choices b {grid-row:1 / span 2;grid-column:2}
+  #choices span {overflow-wrap:normal}
+}

@@ -1,0 +1,23 @@
+.home > .mn-travel-launch, .mn-travel-window > button {
+  position:absolute;z-index:2147480000;left:max(12px,env(safe-area-inset-left));top:calc(106px + env(safe-area-inset-top));
+  border:1px solid #ffffff42;display:flex;align-items:center;justify-content:center;gap:7px;
+  min-height:38px;padding:0 12px;border-radius:12px;background:#102433f5;
+  color:#fff;font:700 13px/1 system-ui,sans-serif;box-shadow:0 3px 14px #0002;
+  cursor:pointer;pointer-events:auto!important;touch-action:manipulation;
+}
+.home > .mn-travel-launch svg {color:#79e7c2}
+.home > .mn-travel-launch:hover {background:#164551}
+.home > .mn-travel-launch:focus-visible {outline:3px solid #60e7c1}
+@media (pointer:coarse),(max-width:850px) {
+  .home > .mn-travel-launch {top:calc(58px + env(safe-area-inset-top));min-height:36px;font-size:12px}
+}
+.mn-house-spawn-open .mn-travel-launch,.mn-session-blocked .mn-travel-launch,
+.mn-player-controls-locked .mn-travel-launch,.home:has(.mobile-control-panel:not([hidden])) > .mn-travel-launch {display:none!important}
+dialog.mn-travel-window[open] {
+  position:fixed;inset:0;display:block;width:100vw;height:100vh;height:100dvh;
+  max-width:none;max-height:none;overflow:hidden;padding:0;margin:0;
+  background:#10232d;border:0;pointer-events:auto;
+}
+.mn-travel-window::backdrop {background:#10232d}
+.mn-travel-window > iframe {display:block;width:100%;height:100%;border:0;pointer-events:auto}
+.mn-travel-window > button {top:12px;right:12px;left:auto}
