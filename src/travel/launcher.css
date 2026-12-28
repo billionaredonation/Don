@@ -21,3 +21,5 @@ dialog.mn-travel-window[open] {
 .mn-travel-window::backdrop {background:#10232d}
 .mn-travel-window > iframe {display:block;width:100%;height:100%;border:0;pointer-events:auto}
 .mn-travel-window > button {top:12px;right:12px;left:auto}
+.mn-city-picker{width:min(440px,92vw);max-height:85dvh;box-sizing:border-box;padding:20px;border:1px solid #ffffff42;border-radius:16px;background:#102433;color:white;font:14px system-ui;}
+.mn-city-picker::backdrop{background:#0009}.mn-city-picker input,.mn-city-picker button{box-sizing:border-box;width:100%;padding:12px;border:1px solid #ffffff42;border-radius:8px;background:#193747;color:white;font:inherit}.mn-city-picker button:disabled{opacity:.5}.mn-city-list{display:grid;gap:6px;max-height:48dvh;overflow:auto;margin-top:12px}.mn-city-picker p{color:#b9e8d9}.mn-city-picker h2{margin-top:0}
