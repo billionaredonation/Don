@@ -1,4 +1,4 @@
-import { enableKharkivAtlas } from '../../src/map/kharkivAtlas.js';
+import { enableCityAtlas } from '../../src/map/kharkivAtlas.js';
 import { isDistrictStreaming, enableDistrictStream, getDistrictAtlas } from '../../src/map/districtStream.js';
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import './mn-water.css';
@@ -2501,8 +2501,9 @@ register('home', async (root) => {
       console.warn('[home] admin panel disabled:', error);
     });
 
-  const cleanupAtlas = cityId === 'kharkiv' && districtStreaming
-    ? enableKharkivAtlas(root, viewport, playerPosition, mapSrc, getDistrictAtlas(cityId))
+  const atlas = districtStreaming ? getDistrictAtlas(cityId) : null;
+  const cleanupAtlas = atlas
+    ? enableCityAtlas(root, viewport, playerPosition, city, atlas)
     : null;
 
   const cleanupFogOfWar = enableFogOfWar({
