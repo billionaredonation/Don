@@ -803,8 +803,8 @@ register('preload', async (root, props = {}) => {
   // Never gate entry on a slow image or use the terrain as slide artwork.
   const atlas = getDistrictAtlas(cityId);
   if (atlas) {
-    void preloadImage(getCityMapUrl(cityId));
-    if (atlas.waterMask) void preloadImage(atlas.waterMask);
+    void preloadImage(atlas.overviewUrl);
+    if (atlas.waterMask && !atlas.waterMask.startsWith('data:')) void preloadImage(atlas.waterMask);
   }
   const sources = getLoadingSources(cityId);
   let slides = makeSlides(cityId, city, sources.slice(0, 3));
