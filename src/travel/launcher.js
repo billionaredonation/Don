@@ -1,62 +1,48 @@
 import './launcher.css';
+import { cities } from '../cities/index.js';
+import { supabase } from '../supabaseClient.js';
+import { getSessionId } from '../player/playerPosition.js';
 
-// Only a public city ID enters the sandbox. Never pass the online player or Telegram URL.
 export function mountCityTravel(root, cityId) {
   const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'mn-travel-launch';
-  button.title = 'Перемещение по карте без сохранения (F8)';
-  button.setAttribute('aria-haspopup','dialog');
-  button.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11 21 3l-8 18-2-8z"/></svg>Города';
+  button.type = 'button'; button.className = 'mn-travel-launch';
+  button.textContent = 'Города'; button.title = 'Перемещение между городами (F8)';
   root.append(button);
-  const modal = document.createElement('dialog');
-  modal.className = 'mn-travel-window';
-  modal.setAttribute('aria-label','Перемещение между городами');
+  const modal = document.createElement('dialog'); modal.className = 'mn-city-picker';
+  modal.innerHTML = '<h2>Куда переместиться?</h2><input type="search" placeholder="Поиск города"><div class="mn-city-list"></div><p role="status"></p><button type="button" class="mn-city-close">Закрыть</button>';
   document.body.append(modal);
-  let frame;
-  function close() {
-    frame = null;
-    modal.replaceChildren();
-    if (modal.open) modal.close();
+  const list = modal.querySelector('.mn-city-list'), search = modal.querySelector('input'), status = modal.querySelector('p');
+  let busy = false;
+  async function travel(id) {
+    if (busy || id === cityId) return;
+    if (!window.Telegram?.WebApp?.initData) { status.textContent = 'Для сохранения города откройте игру в Telegram.'; return; }
+    busy = true; window.__MN_CITY_TRAVEL_PENDING__ = true;
+    render(); status.textContent = 'Перемещение…';
+    try {
+      const {data,error} = await supabase.functions.invoke('city-travel', {body:{initData:window.Telegram.WebApp.initData, city:id, from:cityId, sessionId:getSessionId()}});
+      if(error || !data?.ok) throw error || new Error(data?.error);
+      location.reload();
+    } catch (error) {
+      status.textContent = 'Не удалось подтвердить перемещение. Перезайдите в игру для проверки города.';
+      // A lost response may mean the transaction committed. Do not retry blindly.
+      const reload = document.createElement('button'); reload.textContent = 'Перезайти'; reload.onclick = ()=>location.reload(); status.append(reload);
+    }
   }
-  function open() {
-    if (modal.open || window.__MN_INTERIOR_ACTIVE__ || window.__MN_PLAYER_CONTROLS_LOCKED__ ||
-        window.__MN_INVENTORY_OPEN__ || window.__MN_HOUSE_SPAWN_PICKER_ACTIVE__ ||
-        document.querySelector('dialog[open]') || !button.getClientRects().length) return;
-    const url = new URL(import.meta.env.BASE_URL+'travel.html', location.origin);
-    url.searchParams.set('city', cityId);
-    frame = document.createElement('iframe');
-    frame.title = 'Города MN';
-    frame.referrerPolicy = 'no-referrer';
-    frame.src = url.href;
-    const back = document.createElement('button');
-    back.type='button';
-    back.textContent='← В игру';
-    back.onclick=close;
-    modal.append(frame,back);
-    modal.showModal();
-    window.dispatchEvent(new CustomEvent('mn:city-map-open'));
-    frame.focus();
+  function render(){
+    list.replaceChildren();
+    const q=search.value.trim().toLowerCase();
+    for(const city of Object.values(cities).sort((a,b)=>a.name.localeCompare(b.name,'ru'))){
+      if(!`${city.name} ${city.id}`.toLowerCase().includes(q))continue;
+      const b=document.createElement('button'); b.type='button'; b.textContent=city.name+(city.id===cityId?' · Вы здесь':''); b.disabled=busy||city.id===cityId; b.onclick=()=>travel(city.id); list.append(b);
+    }
   }
-  function onMessage(e) {
-    if (!frame || e.origin!==location.origin || e.source!==frame.contentWindow) return;
-    if (e.data==='mn:travel:exit') close();
-    if (e.data==='mn:travel:ready') modal.querySelector('button')?.remove();
+  function open(){
+    if(modal.open || window.__MN_INTERIOR_ACTIVE__ || window.__MN_PLAYER_CONTROLS_LOCKED__ || window.__MN_INVENTORY_OPEN__ || window.__MN_HOUSE_SPAWN_PICKER_ACTIVE__ || document.querySelector('dialog[open]') || !button.getClientRects().length)return;
+    search.value=''; render(); modal.showModal(); window.dispatchEvent(new CustomEvent('mn:city-map-open'));
   }
-  function shortcut(e) {
-    if (e.code!=='F8' || e.repeat || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input,textarea,select,[contenteditable="true"]')) return;
-    e.preventDefault();
-    if (modal.open) close(); else open();
-  }
-  modal.oncancel=e=>{e.preventDefault();close();};
-  button.onclick=open;
+  function close(){if(!busy)modal.close();}
+  function shortcut(e){if(e.code==='F8'&&!e.repeat&&!e.target.closest?.('input,textarea,select,[contenteditable="true"]')){e.preventDefault();modal.open?close():open();}}
+  search.oninput=render; button.onclick=open; modal.querySelector('.mn-city-close').onclick=close; modal.oncancel=e=>{e.preventDefault();close();};
   window.addEventListener('keydown',shortcut,true);
-  window.addEventListener('message',onMessage);
-  return ()=>{
-    window.removeEventListener('keydown',shortcut,true);
-    window.removeEventListener('message',onMessage);
-    close();
-    button.remove();
-    modal.remove();
-  };
+  return ()=>{window.removeEventListener('keydown',shortcut,true);button.remove();modal.remove();};
 }
