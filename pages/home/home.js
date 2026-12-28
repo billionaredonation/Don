@@ -1,4 +1,5 @@
-import { isDistrictStreaming, enableDistrictStream } from '../../src/map/districtStream.js';
+import { enableKharkivAtlas } from '../../src/map/kharkivAtlas.js';
+import { isDistrictStreaming, enableDistrictStream, getDistrictAtlas } from '../../src/map/districtStream.js';
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import './mn-water.css';
 import { enableCityWater } from '../../src/map/universalCityWater.js';
@@ -227,7 +228,7 @@ const CITY_MAP_RATIOS = {
   rivne: 0.666667,
   sumy: 0.666667,
   ternopil: 0.666667,
-  kharkiv: 69539 / 67427, // Height / width of the projected Kharkiv map.
+  kharkiv: getDistrictAtlas('kharkiv')?.manifest.ratio ?? 69539 / 67427,
   kherson: 0.666667,
   khmelnytskyi: 0.666667,
   cherkasy: 0.666667,
@@ -2500,6 +2501,10 @@ register('home', async (root) => {
       console.warn('[home] admin panel disabled:', error);
     });
 
+  const cleanupAtlas = cityId === 'kharkiv' && districtStreaming
+    ? enableKharkivAtlas(root, viewport, playerPosition, mapSrc, getDistrictAtlas(cityId))
+    : null;
+
   const cleanupFogOfWar = enableFogOfWar({
     stage,
     viewport,
@@ -2510,6 +2515,7 @@ register('home', async (root) => {
   });
 
   root._cleanupHome = () => {
+    cleanupAtlas?.();
     cleanupDistrictStream();
     cleanupUniversalWater();
     cleanupBalanceDiagnostics();
