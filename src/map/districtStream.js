@@ -28,6 +28,26 @@ function makeConfig(cityId, config) {
   }
   const packedTiles = tileTable(packIndex?.tiles);
   const reducedTiles = tileTable(packIndex?.reduced);
+  // Tiles sharing a failed URL should share the cooldown as well.
+  const failedPacks = new Map();
+  async function readTile(tile, signal) {
+    const {url, size, offset, length} = tile;
+    const failure = failedPacks.get(url);
+    if (failure && failure.until > Date.now()) throw failure.error;
+    try {
+      const asset = await readPackedTile(url, size, offset, length, signal);
+      failedPacks.delete(url);
+      return asset;
+    } catch (error) {
+      if (!signal?.aborted && error.name !== 'AbortError' && cityId === 'kharkiv') {
+        if (!failedPacks.has(url) || failedPacks.get(url).until <= Date.now()) {
+          failedPacks.set(url,{until:Date.now()+5000, error});
+          console.warn('[district-stream] pack unavailable', url, error);
+        }
+      }
+      throw error;
+    }
+  }
   const knownIds = new Set(manifest.districts.map(d => d.id));
   const hasTexture = id => Boolean(correctedVectors[id] || packedTiles.has(id) ||
     reducedTiles.has(id) || getCityMapAsset(cityId, id));
@@ -44,22 +64,31 @@ function hasDistrictAssets() {
 }
 async function getTexture(id, mobile, signal, closeView) {
   if (!knownIds.has(id)) throw new Error('Unknown district '+id);
-  // The smaller set covers a 10240px-wide world. Keep originals for close views.
+  // The compact distribution covers the entire world. Full detail is optional.
   const reduced = reducedTiles.get(id);
-  if (reduced && (mobile || !closeView)) {
-    try {
-      return await readPackedTile(reduced.url, reduced.size, reduced.offset, reduced.length, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      // A stale CDN entry should not leave a visible gap. Try the original below.
-    }
-  }
+  const packed = packedTiles.get(id);
+  const url = getCityMapAsset(cityId,id);
   const maxSize=mobile?3072:4096;
   let svg=correctedVectors[id];
+  const preferFull = closeView && !mobile;
+  const read = tile => readTile(tile,signal);
+  if (reduced && (!preferFull || !(packed || svg || url))) {
+    try {
+      return await read(reduced);
+    } catch (error) {
+      if (signal?.aborted || !(packed || svg || url)) throw error;
+    }
+  }
   if (!svg) {
-    const packed=packedTiles.get(id);
-    if(packed) return readPackedTile(packed.url,packed.size,packed.offset,packed.length,signal);
-    const url=getCityMapAsset(cityId,id);
+    if (packed) {
+      try {
+        return await read(packed);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        if (preferFull && reduced) return read(reduced);
+        if (!url) throw error;
+      }
+    }
     if (!url) throw new Error('Missing district '+id);
     // Existing registry prefers SVG. Fetch only the requested district, never all seven images.
     if (!/\.svg(?:[?#]|$)/i.test(url) && !url.startsWith('data:image/svg+xml')) return {url,release(){}};
@@ -68,11 +97,11 @@ async function getTexture(id, mobile, signal, closeView) {
     svg=await response.text();
   }
   if(signal?.aborted)throw new Error('District request cancelled');
-  const url=URL.createObjectURL(new Blob([boundSvg(svg,maxSize)],{type:'image/svg+xml'}));
-  return {url,release(){URL.revokeObjectURL(url);}};
+  const blobUrl=URL.createObjectURL(new Blob([boundSvg(svg,maxSize)],{type:'image/svg+xml'}));
+  return {url:blobUrl,release(){URL.revokeObjectURL(blobUrl);}};
 }
 
-  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture, hasPackedTiles:packedTiles.size>0 };
+  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture, hasPackedTiles:packedTiles.size>0 || reducedTiles.size>0 };
 }
 const configs = new Map();
 for (const [path, config] of Object.entries(cityModules)) {
@@ -154,7 +183,46 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     fallbackWater=enableCityWater(viewport,{city,mapSrc});
     viewport.dataset.districtStream='fallback';
   };
-  if(water && waterMask){water.style.setProperty('--mn-water-mask',`url(${JSON.stringify(waterMask)})`);water.classList.add('is-ready');try{stopWater=enableNaturalRiverWater(viewport,{material:city.waterMaterial||'water'});}catch(e){console.warn('[district-stream] water',e);}}
+  // Never paint a world-sized blue canvas when a WebView drops the mask.
+  // The opaque overview already contains the shorelines during load or failure.
+  if (water && waterMask && city.id === 'kharkiv') {
+    const mask = new Image();
+    const hideWater = () => {
+      water.classList.remove('is-ready');
+      water.style.removeProperty('--mn-water-mask');
+    };
+    let dispose = () => {};
+    stopWater = () => {
+      mask.onload = mask.onerror = null;
+      dispose();
+      hideWater();
+    };
+    hideWater();
+    mask.onload = () => {
+      if (dead || failed) return;
+      water.style.setProperty('--mn-water-mask', 'url(' + JSON.stringify(waterMask) + ')');
+      const style = getComputedStyle(water);
+      const applied = style.maskImage || style.webkitMaskImage;
+      if (!applied || applied === 'none') {
+        hideWater();
+        return;
+      }
+      try {
+        dispose = enableNaturalRiverWater(viewport,{material:city.waterMaterial || 'water'});
+        water.classList.add('is-ready');
+      } catch (error) {
+        hideWater();
+        console.warn('[district-stream] water',error);
+      }
+    };
+    mask.onerror = hideWater;
+    mask.src = waterMask;
+  } else if (water && waterMask) {
+    water.style.setProperty('--mn-water-mask','url(' + JSON.stringify(waterMask) + ')');
+    water.classList.add('is-ready');
+    try { stopWater=enableNaturalRiverWater(viewport,{material:city.waterMaterial||'water'}); }
+    catch(e){ console.warn('[district-stream] water',e); }
+  }
   function remove(rec){if(records.get(rec.id)!==rec)return; if(rec.status==='loading')running--;rec.status='removed';rec.controller.abort();clearTimeout(rec.timer);clearTimeout(rec.timeout);rec.el.onload=rec.el.onerror=null;rec.el.remove();rec.el.removeAttribute('src');rec.release?.();records.delete(rec.id);}
   function pump(){
     if(dead||failed)return;
@@ -168,7 +236,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
         if(dead||failed||rec.status!=='loading')return;clearTimeout(rec.timeout);running--;el.onload=el.onerror=null;
         if(!ok){
           rec.status='error';remove(rec);retryAfter.set(d.id,Date.now()+5000);
-          console.warn('[district-stream] failed',d.id);
+          if (!overview || d.id===activeId) console.warn('[district-stream] failed',d.id);
           if(!started&&d.id===activeId){
             if(!overview){fallback();return;}
             started=true;
