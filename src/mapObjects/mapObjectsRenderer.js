@@ -244,9 +244,11 @@ function getObjectMeta(object) {
     };
   }
 
-  if (category === 'service' || type === 'hospital') {
+  const station = [type, getPayload(object).serviceType, getPayload(object).type]
+    .find(value => value === 'station_sasha' || value === 'station_kiosk');
+  if (station || category === 'service' || type === 'hospital') {
     const payload = getPayload(object);
-    const serviceType = String(payload.serviceType || type || 'service');
+    const serviceType = String(station || payload.serviceType || type || 'service');
     const locked = payload.locked === true || object?.locked === true;
     const colors = DEFAULT_SERVICE_COLORS[serviceType] || DEFAULT_SERVICE_COLORS.default;
 
