@@ -1265,16 +1265,18 @@ register('home', async (root) => {
     save();
   }
 
-  const mapSrc = getCityMap(city);
+  const districtStreaming = isDistrictStreaming(cityId);
+  const atlas = districtStreaming ? getDistrictAtlas(cityId) : null;
+  const terrain = atlas?.manifest.areas?.length ? atlas : null;
+  const mapSrc = terrain?.overviewUrl || getCityMap(city);
   const isMobileGameplay = isMobileGameplayDevice();
-  const cityMapRatio = getCityMapRatio(cityId);
+  const cityMapRatio = terrain?.manifest.ratio ?? getCityMapRatio(cityId);
 
   document.body?.classList.toggle('mn-desktop-game-enabled', !isMobileGameplay);
   document.documentElement?.classList.toggle('mn-desktop-game-enabled', !isMobileGameplay);
   document.body?.classList.toggle('mn-mobile-device-detected', isMobileGameplay);
   document.documentElement?.classList.toggle('mn-mobile-device-detected', isMobileGameplay);
 
-  const districtStreaming = isDistrictStreaming(cityId);
   const mapLayerHtml = districtStreaming ? '' : isMobileGameplay
     ? `
           <div
@@ -2501,7 +2503,6 @@ register('home', async (root) => {
       console.warn('[home] admin panel disabled:', error);
     });
 
-  const atlas = districtStreaming ? getDistrictAtlas(cityId) : null;
   const cleanupAtlas = atlas
     ? enableCityAtlas(root, viewport, playerPosition, city, atlas)
     : null;
