@@ -110,8 +110,19 @@ for (const [path, config] of Object.entries(cityModules)) {
 }
 export function getDistrictAtlas(cityId) {
   const entry = configs.get(cityId);
-  if (!entry?.hasPackedTiles) return null;
-  return { manifest: entry.manifest, getTexture: entry.getTexture, waterMask: entry.waterMask };
+  if (!entry) return null;
+  // A legacy map (or the national fallback) may use a different projection.
+  const overviewUrl = getCityMapAsset(cityId, 'atlas-overview') ||
+    getCityMapAsset(cityId, 'district-overview');
+  if (!overviewUrl) return null;
+  const districts = entry.manifest.districts.filter(d =>
+    d.x < 100 && d.y < 100 && d.x+d.w > 0 && d.y+d.h > 0 &&
+    d.w > 0 && d.h > 0 && d.polygons?.length && entry.hasTexture(d.id));
+  if (!districts.some(d => d.kind === 'district')) return null;
+  return {
+    manifest: {...entry.manifest, districts}, overviewUrl,
+    getTexture: entry.getTexture, packed: entry.hasPackedTiles, waterMask: entry.waterMask,
+  };
 }
 export function isDistrictStreaming(cityId) {
   const config=configs.get(cityId);
@@ -303,9 +314,12 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     }
     ranked.sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));
     const primary=ranked[0].d;
-    if (activeId !== primary.id) {
+    // The nearest renderable tile can be outside the player's actual district.
+    const area = ranked.find(v => v.dist === 0 && v.d.kind === 'district')?.d.id || '';
+    if (activeId !== primary.id || viewport.dataset.playerDistrict !== area) {
       activeId=primary.id;
       viewport.dataset.activeDistrict=activeId;
+      viewport.dataset.playerDistrict=area;
       viewport.dispatchEvent(new CustomEvent('mn:district-change', { detail: { id: activeId } }));
     }
     const primaryReady=records.get(activeId)?.status==='ready';
@@ -353,6 +367,6 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     }
     update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},retry);
   },100);
-  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;};
+  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;delete viewport.dataset.playerDistrict;};
 }
 
