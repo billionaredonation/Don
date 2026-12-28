@@ -14,7 +14,7 @@ function makeConfig(cityId, config) {
   if (!Array.isArray(manifest?.districts) || !manifest.districts.length || !Number.isFinite(manifest.ratio) || manifest.ratio <= 0) return null;
   const waterMask = manifest.waterAsset
     ? getCityMapAsset(cityId, manifest.waterAsset)
-    : waterSvg ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(waterSvg) : '';
+    : '';
   const packIndex = packIndexes[`../assets/maps/${cityId}/district-packs.json`];
   function tileTable(table) {
     const result = new Map();
@@ -101,7 +101,7 @@ async function getTexture(id, mobile, signal, closeView) {
   return {url:blobUrl,release(){URL.revokeObjectURL(blobUrl);}};
 }
 
-  return { manifest, waterMask, hasDistrictAssets, getTexture, hasTexture, hasPackedTiles:packedTiles.size>0 || reducedTiles.size>0 };
+  return { manifest, waterMask, waterSvg, hasDistrictAssets, getTexture, hasTexture, hasPackedTiles:packedTiles.size>0 || reducedTiles.size>0 };
 }
 const configs = new Map();
 for (const [path, config] of Object.entries(cityModules)) {
@@ -153,7 +153,7 @@ function distance(x,y,d,ratio) {
 }
 export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, mobile=false }={}) {
   if(!viewport||!isDistrictStreaming(city?.id))return ()=>{};
-  const {manifest,waterMask,getTexture}=configs.get(city.id);
+  const {manifest,waterMask:waterAsset,waterSvg,getTexture}=configs.get(city.id);
   const {ratio}=manifest;
   // Geographic boundaries and the texture grid are independent on newer maps.
   const areas = manifest.areas;
@@ -174,7 +174,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   const layer=document.createElement('div'); layer.className='mn-district-layer'; layer.setAttribute('aria-hidden','true');
   // This overview uses the same projected world bounds as the detail tiles.
   // Keep the full terrain backdrop below the separate water mask.
-  const overviewUrl=getCityMapAsset(city.id,'district-overview');
+  const overviewUrl=getCityMapAsset(city.id,'district-overview') || getCityMapAsset(city.id,'atlas-overview');
   const overview=overviewUrl?document.createElement('div'):null;
   if(overview){
     overview.className='mn-district-overview';
@@ -199,7 +199,9 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   };
   // Never paint a world-sized blue canvas when a WebView drops the mask.
   // The opaque overview already contains the shorelines during load or failure.
-  if (water && waterMask && (city.id === 'kharkiv' || areas?.length)) {
+  if (water && (waterAsset || waterSvg)) {
+    // A multi-megabyte data URL exceeds Chromium's CSS custom property limit.
+    const waterMask = waterAsset || URL.createObjectURL(new Blob([waterSvg], {type:'image/svg+xml'}));
     const mask = new Image();
     const hideWater = () => {
       water.classList.remove('is-ready');
@@ -208,6 +210,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     let dispose = () => {};
     stopWater = () => {
       mask.onload = mask.onerror = null;
+      if (!waterAsset) URL.revokeObjectURL(waterMask);
       dispose();
       hideWater();
     };
@@ -231,11 +234,6 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     };
     mask.onerror = hideWater;
     mask.src = waterMask;
-  } else if (water && waterMask) {
-    water.style.setProperty('--mn-water-mask','url(' + JSON.stringify(waterMask) + ')');
-    water.classList.add('is-ready');
-    try { stopWater=enableNaturalRiverWater(viewport,{material:city.waterMaterial||'water'}); }
-    catch(e){ console.warn('[district-stream] water',e); }
   }
   function remove(rec){if(records.get(rec.id)!==rec)return; if(rec.status==='loading')running--;rec.status='removed';rec.controller.abort();clearTimeout(rec.timer);clearTimeout(rec.timeout);rec.el.onload=rec.el.onerror=null;rec.el.remove();rec.el.removeAttribute('src');rec.release?.();records.delete(rec.id);}
   function pump(){
