@@ -39,7 +39,7 @@ function makeConfig(cityId, config) {
       failedPacks.delete(url);
       return asset;
     } catch (error) {
-      if (!signal?.aborted && error.name !== 'AbortError' && cityId === 'kharkiv') {
+      if (!signal?.aborted && error.name !== 'AbortError' && (cityId === 'kharkiv' || manifest.areas?.length)) {
         if (!failedPacks.has(url) || failedPacks.get(url).until <= Date.now()) {
           failedPacks.set(url,{until:Date.now()+5000, error});
           console.warn('[district-stream] pack unavailable', url, error);
@@ -118,7 +118,7 @@ export function getDistrictAtlas(cityId) {
   const districts = entry.manifest.districts.filter(d =>
     d.x < 100 && d.y < 100 && d.x+d.w > 0 && d.y+d.h > 0 &&
     d.w > 0 && d.h > 0 && d.polygons?.length && entry.hasTexture(d.id));
-  if (!districts.some(d => d.kind === 'district')) return null;
+  if (!districts.length || (!entry.manifest.areas?.length && !districts.some(d => d.kind === 'district'))) return null;
   return {
     manifest: {...entry.manifest, districts}, overviewUrl,
     getTexture: entry.getTexture, packed: entry.hasPackedTiles, waterMask: entry.waterMask,
@@ -155,6 +155,9 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   if(!viewport||!isDistrictStreaming(city?.id))return ()=>{};
   const {manifest,waterMask,getTexture}=configs.get(city.id);
   const {ratio}=manifest;
+  // Geographic boundaries and the texture grid are independent on newer maps.
+  const areas = manifest.areas;
+  if (areas?.length) viewport.classList.add('mn-grid-map');
   const districts=manifest.districts.filter(d=>Array.isArray(d.polygons)&&d.polygons.length&&(d.x<100&&d.y<100&&d.x+d.w>0&&d.y+d.h>0)&&configs.get(city.id).hasTexture(d.id));
   if(!districts.length)return ()=>{};
   // Distances are in percentage points of the projected city width.
@@ -196,7 +199,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   };
   // Never paint a world-sized blue canvas when a WebView drops the mask.
   // The opaque overview already contains the shorelines during load or failure.
-  if (water && waterMask && city.id === 'kharkiv') {
+  if (water && waterMask && (city.id === 'kharkiv' || areas?.length)) {
     const mask = new Image();
     const hideWater = () => {
       water.classList.remove('is-ready');
@@ -315,7 +318,9 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     ranked.sort((a,b)=>a.dist-b.dist||rankKind(a.d)-rankKind(b.d));
     const primary=ranked[0].d;
     // The nearest renderable tile can be outside the player's actual district.
-    const area = ranked.find(v => v.dist === 0 && v.d.kind === 'district')?.d.id || '';
+    const area = areas?.length
+      ? areas.find(a => x >= a.x && x <= a.x+a.w && y >= a.y && y <= a.y+a.h && insideDistrict(x,y,a))?.id || ''
+      : ranked.find(v => v.dist === 0 && v.d.kind === 'district')?.d.id || '';
     if (activeId !== primary.id || viewport.dataset.playerDistrict !== area) {
       activeId=primary.id;
       viewport.dataset.activeDistrict=activeId;
@@ -367,6 +372,6 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     }
     update({...last,x:playerPosition?.x??last.x,y:playerPosition?.y??last.y},retry);
   },100);
-  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;delete viewport.dataset.playerDistrict;};
+  return ()=>{dead=true;clearInterval(interval);window.removeEventListener('mn:map-camera-focus',onCamera);window.removeEventListener('mn:player-teleported',onTeleport);for(const rec of [...records.values()])remove(rec);stopWater();fallbackWater();if(water){water.classList.remove('is-ready');water.style.removeProperty('--mn-water-mask');}layer.remove();overview?.remove();attribution.remove();viewport.classList.remove('mn-grid-map');delete viewport.dataset.districtStream;delete viewport.dataset.activeDistrict;delete viewport.dataset.playerDistrict;};
 }
 
