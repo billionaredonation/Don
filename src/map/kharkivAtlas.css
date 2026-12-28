@@ -71,3 +71,7 @@
   body:has(.kh-map[open]) .mn-modal-money{display:none!important}
   .kh-map .kh-top select{padding-inline:6px}
 }
+
+.kh-map small a { color:inherit; }
+.kh-map .kh-top select { max-width:min(38vw,260px); }
+@media(max-width:620px){.kh-map .kh-top select {max-width:138px}}
