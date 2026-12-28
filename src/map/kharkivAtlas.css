@@ -30,6 +30,13 @@
 .kh-map button:hover,.home .kh-open:hover{background:#1b3c50}
 .kh-map .kh-top{left:var(--pad);top:var(--top);display:flex;align-items:center;gap:7px;padding:5px}
 .kh-map strong{padding:0 5px;font-size:16px}
+.kh-map .kh-top{max-width:calc(100% - var(--pad) * 2 - 54px);box-sizing:border-box}
+.kh-map .kh-top select{min-width:0;text-overflow:ellipsis}
+.kh-map .kh-top button,.kh-map .kh-top strong{flex-shrink:0;white-space:nowrap}
+.kh-map :focus-visible,.home .kh-open:focus-visible{outline:2px solid #68cfff;outline-offset:2px}
+.home .kh-open span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.home .kh-open{max-width:clamp(158px,32vw,260px)}
+.home .kh-open svg{flex-shrink:0}
 .kh-map select,.kh-map [data-all]{background:#263c49;height:36px;border-radius:8px}
 .kh-map .kh-close,.kh-map .kh-zoom button{font-size:23px;width:42px;padding:0}
 .kh-map .kh-close{top:var(--top);right:var(--pad)}
@@ -40,8 +47,10 @@
 @media(max-width:850px),(pointer:coarse){
   .home .kh-open{top:50px;left:50%;transform:translateX(-50%);padding:4px 9px;min-height:32px;font-size:11px}
 }
-@media(max-width:540px){
+@media(max-width:620px){
   .kh-map strong{display:none}
+  .kh-map .kh-me{max-width:calc(100vw - 32px);font-size:12px}
+  .kh-map .kh-me span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .kh-map select{max-width:138px}
   .kh-map .kh-me{bottom:calc(var(--bottom) + 26px)}
   .kh-map small{left:var(--pad);right:auto}
@@ -50,3 +59,15 @@
 .home[data-mobile-controls="enabled"] .kh-open{top:calc(58px + env(safe-area-inset-top));left:50%;transform:translateX(-50%)}
 .home:has(.mobile-control-panel:not([hidden])) .kh-open{display:none}
 @media (max-width:510px){.home .kh-open{left:60%}}
+
+.kh-map .kh-status:not([hidden]){
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px;
+  padding:12px 17px;border-radius:14px;background:#111e29ed;
+  color:#fff;font:600 14px/1.35 system-ui,sans-serif;text-align:center
+}
+.kh-map .kh-status button{background:#2866cd;color:white;border:0;border-radius:9px}
+@media(max-width:620px){
+  body:has(.kh-map[open]) .mn-modal-money{display:none!important}
+  .kh-map .kh-top select{padding-inline:6px}
+}
