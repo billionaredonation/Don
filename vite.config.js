@@ -11,7 +11,8 @@ function buildSynchronizationPlugin() {
   return {
     name: 'mn-build-synchronization',
     transformIndexHtml(html) {
-      return html.replaceAll('__MN_BUILD_ID__', BUILD_ID);
+      // Keep the window property name intact, even for numeric build IDs.
+      return html.replace("'__MN_BUILD_ID__'", () => JSON.stringify(BUILD_ID).replaceAll('<', '\\u003c'));
     },
     generateBundle() {
       this.emitFile({
