@@ -1,4 +1,4 @@
-import { isDistrictStreaming } from '../../src/map/districtStream.js';
+import { getDistrictAtlas, isDistrictStreaming } from '../../src/map/districtStream.js';
 import { getCityMapUrl } from '../../src/map/cityMapAssets.js';
 import { getCityLoadingImages, getDefaultLoadingImages } from '../../src/assets/maps/loading/cities/loadingAssets.js';
 // pages/preload/preload.js
@@ -799,6 +799,13 @@ register('preload', async (root, props = {}) => {
     setProgress(visualProgress);
   }, 80);
 
+  // Start loading the terrain and shoreline during the existing slideshow.
+  // Never gate entry on a slow image or use the terrain as slide artwork.
+  const atlas = getDistrictAtlas(cityId);
+  if (atlas) {
+    void preloadImage(getCityMapUrl(cityId));
+    if (atlas.waterMask) void preloadImage(atlas.waterMask);
+  }
   const sources = getLoadingSources(cityId);
   let slides = makeSlides(cityId, city, sources.slice(0, 3));
 
