@@ -1,39 +1,79 @@
 import './kharkivAtlas.css';
 
 // Labels use the same normalized XY coordinates as the streaming manifest.
-const names = {
-  shevchenkivskyi: ['Шевченковский', 40, 45],
-  industrialnyi: ['Индустриальный', 60.4, 59.1],
-  saltivskyi: ['Салтовский', 51.6, 49.5],
-  nemyshlianskyi: ['Немышлянский', 54.4, 55.5],
-  kyivskyi: ['Киевский', 48.8, 43.4],
-  kholodnohirskyi: ['Холодногорский', 35.56, 50],
-  novobavarskyi: ['Новобаварский', 36.37, 58.15],
-  osnovianskyi: ['Основянский', 42.96, 60.78],
-  slobidskyi: ['Слободской', 50.5, 59],
+const cityLabels = {
+  kharkiv: {
+    shevchenkivskyi: ['Шевченковский', 40, 45],
+    industrialnyi: ['Индустриальный', 60.4, 59.1],
+    saltivskyi: ['Салтовский', 51.6, 49.5],
+    nemyshlianskyi: ['Немышлянский', 54.4, 55.5],
+    kyivskyi: ['Киевский', 48.8, 43.4],
+    kholodnohirskyi: ['Холодногорский', 35.56, 50],
+    novobavarskyi: ['Новобаварский', 36.37, 58.15],
+    osnovianskyi: ['Основянский', 42.96, 60.78],
+    slobidskyi: ['Слободской', 50.5, 59],
+  },
+  zaporizhzhia: {
+    oleksandrivskyi: ['Александровский', 48.16, 66.08],
+    zavodskyi: ['Заводский', 47.95, 37.86],
+    kosmichnyi: ['Космический', 55.99, 84.87],
+    dniprovskyi: ['Днепровский', 18.91, 45.98],
+    voznesenivskyi: ['Вознесеновский', 36.4, 61.83],
+    khortytskyi: ['Хортицкий', 16.43, 67.07],
+    shevchenkivskyi: ['Шевченковский', 60.68, 55.97],
+  },
+  kyiv: {
+    darnytskyi: ['Дарницкий', 73.82, 52.46],
+    dniprovskyi: ['Днепровский', 56.39, 42.76],
+    desnianskyi: ['Деснянский', 65.8, 37.1],
+    obolonskyi: ['Оболонский', 38.34, 26.92],
+    podilskyi: ['Подольский', 38.27, 36.29],
+    holosiivskyi: ['Голосеевский', 50.31, 60.2],
+    sviatoshynskyi: ['Святошинский', 24.43, 41.07],
+    pecherskyi: ['Печерский', 52.98, 50.37],
+    shevchenkivskyi: ['Шевченковский', 41.55, 42.16],
+    solomianskyi: ['Соломенский', 42.5, 50.14],
+  },
+  dnipro: {
+    novokodatskyi: ['Новокодакский', 27.84, 45.06],
+    amur_nyzhnodniprovskyi: ['Амур-Нижнеднепровский', 44.16, 23.59],
+    samarskyi: ['Самарский', 76.01, 68.96],
+    sobornyi: ['Соборный', 64.9, 61.45],
+    shevchenkivskyi: ['Шевченковский', 49.94, 81.33],
+    chechelivskyi: ['Чечеловский', 44.38, 67],
+    industrialnyi: ['Индустриальный', 70.49, 23.92],
+    tsentralnyi: ['Центральный', 57.03, 43.09],
+  },
 };
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
-export function enableKharkivAtlas(root, viewport, player, src, atlas) {
+export function enableCityAtlas(root, viewport, player, city, atlas) {
   const hud = root.querySelector('.player-glass-hud');
   if (!hud || !atlas) return;
-  const { manifest, getTexture } = atlas;
+  const { manifest, getTexture, overviewUrl, packed } = atlas;
+  const names = cityLabels[city.id] || {};
   const { ratio, districts } = manifest;
-  const areas = districts.filter(d => names[d.id]);
+  const areas = districts.filter(d => d.kind === 'district' && names[d.id]);
+  if (!areas.length) return;
+  const cityTitle = city.name;
+  const minX = Math.min(...areas.map(d=>d.x)), minY = Math.min(...areas.map(d=>d.y));
+  const maxX = Math.max(...areas.map(d=>d.x+d.w)), maxY = Math.max(...areas.map(d=>d.y+d.h));
+  const bounds = {x:minX, y:minY, w:maxX-minX, h:maxY-minY};
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'kh-open';
   button.setAttribute('aria-haspopup', 'dialog');
-  button.title = 'Карта Харькова (J)';
+  button.title = 'Карта города · ' + cityTitle + ' (J)';
   button.innerHTML = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17"/></svg><span></span>';
   hud.append(button);
   const dialog = document.createElement('dialog');
   dialog.className = 'kh-map';
-  dialog.setAttribute('aria-label','Карта Харькова');
+  dialog.dataset.city = city.id;
+  dialog.setAttribute('aria-label','Карта города · ' + cityTitle);
   dialog.innerHTML = `
     <canvas aria-label="Карта районов и позиция игрока"></canvas>
     <div class="kh-top">
-      <strong>Харьков</strong>
+      <strong></strong>
       <select aria-label="Район"><option value="">Весь город</option></select>
       <button data-all type="button">Вся карта</button>
     </div>
@@ -43,10 +83,14 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
       <button data-minus type="button" aria-label="Отдалить">−</button>
     </div>
     <button type="button" class="kh-me"><i></i><span></span></button>
+    <div class="kh-status" role="status" hidden>
+      <span></span><button type="button" hidden>Повторить</button>
+    </div>
     <small>© OpenStreetMap contributors</small>`;
   document.body.append(dialog);
   const find = s => dialog.querySelector(s);
   const canvas = find('canvas'), ctx = canvas.getContext('2d'), select = find('select');
+  find('strong').textContent = cityTitle;
   for (const d of areas) select.add(new Option(names[d.id][0], d.id));
   const image = new Image();
   let width, height, size, left, top, fit, frame = 0, timer = 0, version = 0;
@@ -54,9 +98,9 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
   const pointers = new Map(), textures = new Map();
 
   function label() {
-    const title = names[viewport.dataset.activeDistrict]?.[0] || 'Пригород';
+    const title = names[viewport.dataset.playerDistrict]?.[0] || 'Пригород';
     button.querySelector('span').textContent = title;
-    button.setAttribute('aria-label', 'Открыть карту Харькова, ' + title);
+    button.setAttribute('aria-label', 'Открыть карту · ' + cityTitle + ', ' + title);
     find('.kh-me span').textContent = 'Я здесь · ' + title;
   }
   viewport.addEventListener('mn:district-change', label);
@@ -65,7 +109,20 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
   function schedule() {
     if (!frame && active) frame = requestAnimationFrame(draw);
   }
-  image.onload = schedule;
+  const status = find('.kh-status'), retry = status.querySelector('button');
+  function loadOverview() {
+    status.hidden = false;
+    retry.hidden = true;
+    status.querySelector('span').textContent = 'Загрузка карты…';
+    image.src = overviewUrl;
+  }
+  retry.onclick = loadOverview;
+  image.onload = () => { status.hidden = true; schedule(); };
+  image.onerror = () => {
+    status.hidden = false;
+    retry.hidden = false;
+    status.querySelector('span').textContent = 'Не удалось загрузить карту';
+  };
   function screen(d) {
     return [left+d.x*size/100, top+d.y*size*ratio/100, d.w*size/100, d.h*size*ratio/100];
   }
@@ -80,18 +137,32 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
   async function details(epoch) {
     const wanted = new Set();
     const queue = [];
-    if (size >= Math.max(3000, 3 * Math.max(width,height))) {
+    if (size >= (packed ? Math.max(3000, 3 * Math.max(width,height)) : 4100)) {
       for (const d of districts) {
         const [x,y,w,h] = screen(d);
         if (x + w <= 0 || y + h <= 0 || x >= width || y >= height) continue;
+        if (!packed && Math.max(w,h) < 280) continue;
+        queue.push(d);
+      }
+      if (!packed) {
+        // The unpacked cities use large standalone assets. Bound their decoded memory.
+        const cost = d => {
+          const [x,y,w,h]=screen(d);
+          return Math.hypot(Math.max(0,x-width/2,width/2-x-w), Math.max(0,y-height/2,height/2-y-h))
+            + (d.kind==='district'?0:1);
+        };
+        queue.sort((a,b)=>cost(a)-cost(b));
+        queue.splice(3);
+      }
+      for (const d of queue) {
         wanted.add(d.id);
-        if (!textures.has(d.id)) queue.push(d);
       }
     }
     for (const id of textures.keys()) if (!wanted.has(id)) release(id);
     const worker = async () => {
       while (active && epoch === version && queue.length) {
         const d = queue.shift();
+        if (textures.has(d.id)) continue;
         const rec = { controller: new AbortController(), d };
         textures.set(d.id, rec);
         try {
@@ -101,6 +172,7 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
           rec.image = new Image();
           rec.image.src = asset.url;
           await rec.image.decode();
+          if (textures.get(d.id) !== rec) continue;
           rec.ready = true;
           schedule();
         } catch {
@@ -117,7 +189,23 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
     ctx.fillStyle = '#16292b';
     ctx.fillRect(0,0,width,height);
     if (image.naturalWidth) ctx.drawImage(image,left,top,size,size*ratio);
-    for (const rec of textures.values()) if (rec.ready) ctx.drawImage(rec.image, ...screen(rec.d));
+    // Keep district artwork above countryside regardless of network response order.
+    const priority = rec => rec.d.kind==='district' ? 2 : rec.d.kind==='settlement' ? 1 : 0;
+    const visible = [...textures.values()].filter(r=>r.ready).sort((a,b)=>priority(a)-priority(b));
+    for (const rec of visible) ctx.drawImage(rec.image, ...screen(rec.d));
+    const selected = areas.find(d=>d.id===mode);
+    if (selected) {
+      ctx.beginPath();
+      for (const poly of selected.polygons) for (const ring of poly) {
+        ring.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](left+size*x/100,top+size*ratio*y/100));
+        ctx.closePath();
+      }
+      ctx.fillStyle = '#1173c51a';
+      ctx.fill('evenodd');
+      ctx.strokeStyle = '#1267ae';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
     ctx.beginPath();
     for (const d of areas) for (const p of d.polygons) for (const ring of p) {
       ring.forEach(([x,y],i) => ctx[i ? 'lineTo' : 'moveTo'](left+size*x/100,top+size*ratio*y/100));
@@ -134,7 +222,7 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
     ctx.font = 'bold 12px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    if (size >= 780) for (const d of areas) {
+    for (const d of areas) {
       const [text,x,y] = names[d.id], a=left+size*x/100, b=top+size*ratio*y/100;
       const half = ctx.measureText(text).width/2;
       if (a<half || a>width-half || b<15 || b>height-15 ||
@@ -173,13 +261,21 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
     if (target==='all') center(50,50,fit);
     else if (target==='me') center(player.x,player.y,Math.max(5200,width*5));
     else if (area) center(area.x+area.w/2,area.y+area.h/2,Math.min(width*82/area.w,height*70/area.h/ratio));
-    else center(46.4,52,Math.min(width/.43,height/.39));
+    else center(bounds.x+bounds.w/2,bounds.y+bounds.h/2,
+      Math.min(width*91/bounds.w,height*83/(bounds.h*ratio)));
   }
   function resize() {
     if (!active) return;
     const x=(width/2-left)*100/size, y=(height/2-top)*100/size/ratio;
     width=canvas.clientWidth; height=canvas.clientHeight;
     fit=Math.min(width,height/ratio);
+    // Keep the marker clear of the toolbar when viewing an outlying settlement.
+    const inset=Math.min(78,height*.22);
+    const yAtFit=(height-fit*ratio)/2+player.y*fit*ratio/100;
+    if (yAtFit<inset || yAtFit>height-inset) {
+      const offset=Math.abs(player.y/100-.5);
+      if (offset>0) fit=Math.min(fit,(height/2-inset)/(offset*ratio));
+    }
     const scale=Math.min(devicePixelRatio || 1,2);
     canvas.width=Math.round(width*scale); canvas.height=Math.round(height*scale);
     ctx.setTransform(scale,0,0,scale,0,0);
@@ -188,6 +284,7 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
   }
   function zoom(factor,x=width/2,y=height/2,dx=0,dy=0) {
     mode='free';
+    select.value='';
     find('[data-all]').textContent='Вся карта';
     const s=clamp(size*factor,fit,Math.max(fit,14000));
     move(x+dx-(x-left)*s/size, y+dy-(y-top)*s/size,s);
@@ -230,10 +327,12 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
         window.__MN_INVENTORY_OPEN__ || window.__MN_HOUSE_SPAWN_PICKER_ACTIVE__ ||
         document.querySelector('dialog[open]')) return;
     dialog.showModal();
-    window.dispatchEvent(new CustomEvent('mn:kharkiv-map-open'));
+    window.dispatchEvent(new CustomEvent('mn:city-map-open'));
     active=true; mode='city';
-    if (!image.src) image.src=src;
+    if (!image.src || (image.complete && !image.naturalWidth)) loadOverview();
     resize();
+    const px=left+player.x*size/100, py=top+player.y*size*ratio/100;
+    if (px<12 || px>width-12 || py<72 || py>height-72) focus('all');
     observer.observe(canvas);
   }
   function key(e) {
@@ -250,6 +349,8 @@ export function enableKharkivAtlas(root, viewport, player, src, atlas) {
   window.addEventListener('keydown',key,true);
   return ()=>{
     close();
+    image.onload=image.onerror=null;
+    image.removeAttribute('src');
     window.removeEventListener('keydown',key,true);
     viewport.removeEventListener('mn:district-change',label);
     dialog.remove(); button.remove();
