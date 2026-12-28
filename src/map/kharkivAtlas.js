@@ -47,13 +47,28 @@ const cityLabels = {
 };
 const clamp = (x, min, max) => Math.min(max, Math.max(min, x));
 
+// Older Home bundles pass the map URL in place of a city descriptor.
+export function enableKharkivAtlas(root, viewport, player, mapSrc, atlas) {
+  if (!atlas) return;
+  return enableCityAtlas(root, viewport, player, { id: 'kharkiv', name: 'Харьков' }, {
+    ...atlas,
+    overviewUrl: atlas.overviewUrl || mapSrc,
+    packed: atlas.packed ?? true,
+  });
+}
+
 export function enableCityAtlas(root, viewport, player, city, atlas) {
   const hud = root.querySelector('.player-glass-hud');
   if (!hud || !atlas) return;
   const { manifest, getTexture, overviewUrl, packed } = atlas;
-  const names = cityLabels[city.id] || {};
   const { ratio, districts } = manifest;
-  const areas = districts.filter(d => d.kind === 'district' && names[d.id]);
+  const names = manifest.areas?.length
+    ? Object.fromEntries(manifest.areas.map(a => [a.id, a.label]))
+    : cityLabels[city.id] || {};
+  const areas = manifest.areas?.length ? manifest.areas
+    : districts.filter(d => d.kind === 'district' && names[d.id]);
+  const places = (manifest.places || []).map((p,i) => ({...p, id:'place_'+i}))
+    .sort((a,b) => a.name.localeCompare(b.name, 'ru', {numeric:true}));
   if (!areas.length) return;
   const cityTitle = city.name;
   const minX = Math.min(...areas.map(d=>d.x)), minY = Math.min(...areas.map(d=>d.y));
@@ -86,19 +101,29 @@ export function enableCityAtlas(root, viewport, player, city, atlas) {
     <div class="kh-status" role="status" hidden>
       <span></span><button type="button" hidden>Повторить</button>
     </div>
-    <small>© OpenStreetMap contributors</small>`;
+    <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></small>`;
   document.body.append(dialog);
   const find = s => dialog.querySelector(s);
   const canvas = find('canvas'), ctx = canvas.getContext('2d'), select = find('select');
   find('strong').textContent = cityTitle;
-  for (const d of areas) select.add(new Option(names[d.id][0], d.id));
+  for (const d of areas) if (d.kind === 'district') select.add(new Option(names[d.id][0], d.id));
+  if (places.length) {
+    select.setAttribute('aria-label','Районы и населённые пункты');
+    for (const [kind, title] of [['local','Места в городе'],['suburb','Пригород']]) {
+      const group = document.createElement('optgroup');
+      group.label = title;
+      for (const p of places) if (p.kind === kind) group.append(new Option(p.name, p.id));
+      if (group.children.length) select.append(group);
+    }
+  }
+  const controls = [...dialog.querySelectorAll('.kh-top,.kh-zoom,.kh-close,.kh-me,small')];
   const image = new Image();
   let width, height, size, left, top, fit, frame = 0, timer = 0, version = 0;
   let mode = 'city', active = false;
   const pointers = new Map(), textures = new Map();
 
   function label() {
-    const title = names[viewport.dataset.playerDistrict]?.[0] || 'Пригород';
+    const title = names[viewport.dataset.playerDistrict ?? viewport.dataset.activeDistrict]?.[0] || 'Пригород';
     button.querySelector('span').textContent = title;
     button.setAttribute('aria-label', 'Открыть карту · ' + cityTitle + ', ' + title);
     find('.kh-me span').textContent = 'Я здесь · ' + title;
@@ -219,13 +244,31 @@ export function enableCityAtlas(root, viewport, player, city, atlas) {
     ctx.setLineDash([]);
     const px = left + player.x * size/100, py = top + player.y * size*ratio/100;
     const boxes = [[px,py,15]];
+    const reserved = controls.map(el=>el.getBoundingClientRect());
     ctx.font = 'bold 12px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    for (const d of areas) {
-      const [text,x,y] = names[d.id], a=left+size*x/100, b=top+size*ratio*y/100;
+    const point = places.find(p=>p.id === mode);
+    const labels = areas.filter(a=>a.kind==='district').map(d=>names[d.id]);
+    const localThreshold = labels.length ? 1700 : 480;
+    for (const p of places) {
+      if (p === point || size < (p.kind === 'local' ? localThreshold : 550)) continue;
+      labels.push([p.name,...p.point]);
+    }
+    if (point) {
+      const [x,y] = point.point;
+      const a = left+size*x/100, b = top+size*ratio*y/100;
+      ctx.beginPath(); ctx.arc(a,b,6,0,Math.PI*2);
+      ctx.fillStyle = '#b44818'; ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+      boxes.push([a,b,9]);
+      labels.unshift([point.name,x,y-28*100/(size*ratio)]);
+    }
+    for (const [text,x,y] of labels) {
+      const a=left+size*x/100, b=top+size*ratio*y/100;
       const half = ctx.measureText(text).width/2;
       if (a<half || a>width-half || b<15 || b>height-15 ||
+        reserved.some(r=>a+half+4>r.left && a-half-4<r.right && b+10>r.top && b-10<r.bottom) ||
         boxes.some(([u,v,r])=>Math.abs(a-u)<r+half+7 && Math.abs(b-v)<24)) continue;
       boxes.push([a,b,half]);
       ctx.strokeStyle = '#fffefa';
@@ -257,9 +300,15 @@ export function enableCityAtlas(root, viewport, player, city, atlas) {
     mode=target;
     find('[data-all]').textContent = target==='all' ? 'К городу' : 'Вся карта';
     const area=areas.find(d=>d.id===target);
-    select.value=area?.id || '';
+    const place=places.find(p=>p.id===target);
+    select.value=place?.id || (area?.kind === 'district' ? area.id : '');
     if (target==='all') center(50,50,fit);
     else if (target==='me') center(player.x,player.y,Math.max(5200,width*5));
+    else if (place) {
+      // Keep places near the edge clear of the toolbar, even on a tall screen.
+      const [x,y]=place.point;
+      center(x,y,Math.max(3600,width*4,8500/(ratio*Math.min(y,100-y))));
+    }
     else if (area) center(area.x+area.w/2,area.y+area.h/2,Math.min(width*82/area.w,height*70/area.h/ratio));
     else center(bounds.x+bounds.w/2,bounds.y+bounds.h/2,
       Math.min(width*91/bounds.w,height*83/(bounds.h*ratio)));
