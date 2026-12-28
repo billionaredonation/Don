@@ -100,9 +100,10 @@ function detectPixels(im) {
 async function authoredMask(maskSrc, image) {
   const mask = await loadImage(maskSrc);
   const w = image.naturalWidth, h = image.naturalHeight;
-  if (mask.naturalWidth !== w || mask.naturalHeight !== h) return null;
+  const vector = /\.svg(?:[?#]|$)/i.test(maskSrc);
+  if (!vector && (mask.naturalWidth !== w || mask.naturalHeight !== h)) return null;
   const canvas = createCanvas(w, h), ctx = canvas.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(mask, 0, 0);
+  ctx.drawImage(mask, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h);
   const rgba = pixels.data;
   let usesAlpha = false;
@@ -135,7 +136,8 @@ export function enableCityWater(viewport,{city,mapSrc}={}) {
   let disposed=false, stop=()=>{}, url=null;
   const zones=city?.materialZones || city?.material_zones || city?.waterZones || city?.water_zones || [];
   const cityId=city?.id;
-  const maskSrc=getCityMapAsset(cityId)===mapSrc ? getCityMapAsset(cityId,'water-mask') : null;
+  const maskSrc=getCityMapAsset(cityId)===mapSrc
+    ? getCityMapAsset(cityId,'water-zones') || getCityMapAsset(cityId,'water-mask') : null;
   const key=JSON.stringify([mapSrc,maskSrc,zones]);
   viewport.dataset.waterStatus='detecting';
   const promise=cached.get(key) || remember(key,generate(mapSrc,zones,maskSrc).catch(e=>{cached.delete(key);throw e;}));
