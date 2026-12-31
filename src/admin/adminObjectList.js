@@ -1,3 +1,4 @@
+import { propertyLabel, propertyNo } from '../propertyIds/numbers.js';
 function escapeHtml(value) {
   return String(value ?? '')
     .replaceAll('&', '&amp;')
@@ -37,11 +38,12 @@ export function createAdminObjectList({
       const id = String(object?.id || '').toLowerCase();
 
       const matchesFilter = filterValue === 'all' || category === filterValue;
-      const matchesSearch =
-        !searchValue ||
+      const matchesSearch = /^\d+$/.test(searchValue)
+        ? propertyNo(object) === searchValue
+        : !searchValue ||
         label.includes(searchValue) ||
         type.includes(searchValue) ||
-        id.includes(searchValue);
+        id.includes(searchValue) || propertyLabel(object,'').toLowerCase().includes(searchValue);
 
       return matchesFilter && matchesSearch;
     });
@@ -59,7 +61,7 @@ export function createAdminObjectList({
     listEl.innerHTML = objects
       .map((object, index) => {
         const id = String(object.id || '');
-        const shortId = id.slice(-6) || String(index + 1);
+        const shortId = propertyLabel(object, '#' + (id.slice(-6) || String(index + 1)));
         const selectedClass = String(selectedObjectId) === id ? ' is-selected' : '';
         const label = getObjectLabel(object);
         const category = getObjectCategory(object);
@@ -69,10 +71,10 @@ export function createAdminObjectList({
             class="admin-object-item${selectedClass}"
             type="button"
             data-admin-object-id="${escapeHtml(id)}"
-            title="${escapeHtml(label)} #${escapeHtml(shortId)}"
+            title="${escapeHtml(label)} ${escapeHtml(shortId)}"
           >
             <span>${escapeHtml(object.icon || '◆')} ${escapeHtml(label)}</span>
-            <b>${escapeHtml(category)} · #${escapeHtml(shortId)}</b>
+            <b>${escapeHtml(category)} · ${escapeHtml(shortId)}</b>
           </button>
         `;
       })
