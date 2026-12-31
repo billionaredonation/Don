@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import './businessPayroll.css';
 import { supabase } from '../supabaseClient.js';
 
@@ -291,7 +292,7 @@ export function enableBusinessPayrollFeature({ root, cityId } = {}) {
     if (!snapshot) return;
 
     title.textContent = `Оплата труда · ${snapshot.businessName || 'Предприятие'}`;
-    subtitle.textContent = `${snapshot.businessType || 'business'} · ${snapshot.businessId || ''}`;
+    subtitle.textContent = `${snapshot.businessType || 'business'} · ${propertyNo(snapshot.businessId || getBusinessId(currentObject),'business')}`;
 
     const workerRole = (snapshot.roles || []).find((r) => r.roleKey === 'worker');
     const wage = Number(workerRole?.wage || 0);
