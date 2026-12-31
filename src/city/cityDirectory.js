@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import { supabase } from '../supabaseClient.js';
 import { payloadOf, typeOf, categoryOf, ownerOf, businessInfo, isDirectoryBusiness as isBusiness, isDirectoryJob as isJob } from '../business/businessDirectoryModel.js';
 
@@ -28,7 +29,7 @@ function normalizeObject(row) {
     type,
     category: categoryOf(row),
     icon,
-    label,
+    label: propertyNo(row,'business','') ? label + ' · ID ' + propertyNo(row,'business') : label,
     x,
     y,
     ownerId,
