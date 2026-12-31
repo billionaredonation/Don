@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import { renderUtilityBillColumns } from './utilityBillColumns.js';
 import { businessInfo } from '../business/businessDirectoryModel.js';
 import { getPublicBusinessId } from '../business/publicBusinessId.js';
@@ -424,14 +425,14 @@ export function enablePlayerSkillsFeature({ root } = {}) {
     return items.map((item) => {
       const payload = item.payload || {};
       const info = businessInfo(item);
-      const id = type === 'house' ? (String(item.mapObjectId || item.id || '').replaceAll('-', '').slice(-6).toUpperCase() || '—') : getPublicBusinessId(item);
+      const id = type === 'house' ? propertyNo(item,'house') : getPublicBusinessId(item);
       const name = type === 'house'
-        ? `${item.icon || '🏠'} Дом № ${id}`
+        ? `${item.icon || '🏠'} Дом`
         : `${info.icon} ${item.name || payload.businessLabel || info.label}`;
       const detail = type === 'house'
         ? (payload.houseClassLabel || payload.houseClass || item.class || 'Стандарт')
         : info.label;
-      return `<article class="mn-profile-property-card" data-property-type="${type}"><i>${type === 'house' ? '🏠' : info.icon}</i><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(propertyCityName(item))} · ${escapeHtml(detail)}</small></span><b>${escapeHtml(id)}</b></article>`;
+      return `<article class="mn-profile-property-card" data-property-type="${type}"><i>${type === 'house' ? '🏠' : info.icon}</i><span><strong>${escapeHtml(name)}</strong><small>${escapeHtml(propertyCityName(item))} · ${escapeHtml(detail)}</small></span><b>ID ${escapeHtml(id)}</b></article>`;
     }).join('');
   }
 
