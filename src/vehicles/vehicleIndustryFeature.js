@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import {autoMaterialsMarkup,autoCarsSummaryMarkup,autoProcurementMarkup} from './autoFactoryPanels.js';
 import { askWorkplaceTheft } from '../workplaceTheft/workplaceTheftDialog.js';
 import {registerCanisterInventory,publishCanisters,planCanisterPour} from './canisterInventory.js';
@@ -138,7 +139,7 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
  if(tab==='garage')html+=playerOffers()+`<h3>Мои канистры</h3>${(s.canisters||[]).map(c=>`<p>№ ${c.id.slice(0,8)} · ${labels[c.fuel_type]||'пустая'} · ${Number(c.liters)} / 20 л</p>`).join('')||'<p>Канистр пока нет.</p>'}`;
  if(tab==='business'){
   html+='<div data-business-utility-anchor></div>';
- html=`<h3>${labels[type]||'Предприятие'}</h3><p>ID для коммунальных подключений: <code>${esc(id)}</code></p>`;
+ html=`<h3>${labels[type]||'Предприятие'}</h3><p>ID <code>${esc(propertyNo(id,'business'))}</code></p>`;
  if(!b?.owner_id)html+=`<p>Стоимость: <span data-auto-state-price>${money(type==='car_factory'?5000000:type==='car_dealer'?2000000:1000000)}</span></p>${btn('purchase','Купить предприятие')}`;
  if(!own && type==='car_factory' && s.canProduce){html+=assemblyStatus()+(!b.equipment?'<p>Владелец ещё не установил линию.</p>':s.models.map(m=>btn('assemble','Собрать: '+esc(m.label),`data-model="${esc(m.id)}"`,!!b.batch_ready)).join(''));}
  if(own){html+=`<p>Счёт: ${money(b.cash)}</p>${field('amount',10000)}${btn('deposit','Пополнить')}${btn('withdraw','Снять')}<hr>`;
