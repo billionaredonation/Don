@@ -449,3 +449,4 @@ export function syncBusinessUtilityGate(container, { isOwner = false, objectId =
   if(!isOwner||!ids.length){clearBusinessUtilityGate(container);return;}
   renderBusinessUtilityGate(container,null,{isOwner:true,objectId,objectIds:ids,showStateSale:false});
 }
+
