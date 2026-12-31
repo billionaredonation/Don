@@ -1,3 +1,4 @@
+import { propertyNo, enteredNumber } from '../propertyIds/numbers.js';
 import './hydroPower.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
 import '../community/statePurchaseBenefit.css';
@@ -58,7 +59,7 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
     q('[data-hydro-condition]').textContent = `${condition.toLocaleString('ru-RU')} / ${maxCondition.toLocaleString('ru-RU')}`;
     q('[data-hydro-buy]').hidden=Boolean(plant.ownerId); q('[data-hydro-owned]').hidden=!plant.ownerId;
     if(!plant.ownerId)void renderStatePurchaseBenefit(modal,{basePrice:25000000,priceSelector:'[data-hydro-buy] strong'});
-    q('[data-hydro-owner]').textContent=plant.ownerName||'Государство'; q('[data-hydro-public-id]').textContent=s.publicId||'—';
+    q('[data-hydro-owner]').textContent=plant.ownerName||'Государство'; q('[data-hydro-public-id]').textContent=propertyNo(currentId,'business');
     q('[data-hydro-start]').disabled=!s.isOwner || Boolean(s.running); q('[data-hydro-stop]').disabled=!s.isOwner || !s.running; q('[data-hydro-repair]').disabled=busy || !s.isOwner || condition>=maxCondition || Number(s.cashBalance||0)<Number(s.repairCost||1000);
     q('[data-hydro-repair]').textContent=repairing ? 'Ремонтируем…' : `Ремонт · ${formatBusinessMoney(s.repairCost||1000)}`;
     const repairReason = !s.isOwner ? 'Ремонт доступен только владельцу.' : condition>=maxCondition ? 'Ремонт не требуется: оборудование полностью исправно.' : Number(s.cashBalance||0)<Number(s.repairCost||1000) ? `Для ремонта пополните счёт предприятия: нужно ${formatBusinessMoney(s.repairCost||1000)}.` : '';
@@ -69,7 +70,7 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
     q('[data-hydro-cash]').textContent=`Счёт предприятия: ${formatBusinessMoney(s.cashBalance||0)} · получено от поставок: ${formatBusinessMoney(s.revenue||0)}. На личный баланс деньги поступят только после снятия.`;
     q('[data-hydro-note]').textContent = generating ? 'ГЭС генерирует 1 кВт·ч/сек. Каждый произведённый кВт·ч списывает 0,2 состояния: 720 в час.' : energy >= capacity ? 'Накопитель заполнен. Выработка продолжится после передачи или утилизации энергии.' : 'Для запуска купите три обязательных узла инфраструктуры. Энергия не пропадает: лимит задаёт накопитель.';
     qa('[data-hydro-equipment]').forEach(b => { const done=Boolean(installed[b.dataset.hydroEquipment]); b.disabled=!s.isOwner||done; b.textContent=done?'Куплено':'Купить'; });
-    q('[data-hydro-contract-list]').innerHTML=(s.contracts||[]).length ? (s.contracts||[]).map(c=>`<article class="mn-hydro-contract-row"><b>${esc(c.targetId)}</b><span>${Number(c.unitPrice||0)} ₴/кВт·ч · лимит ${formatBusinessMoney(c.contractAmount||0)}</span><small>${c.status==='expired'?'Завершён':c.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(c.endsAt)}</small></article>`).join('') : '<p class="mn-hydro-note">Контрактов пока нет.</p>';
+    q('[data-hydro-contract-list]').innerHTML=(s.contracts||[]).length ? (s.contracts||[]).map(c=>`<article class="mn-hydro-contract-row"><b>${esc(propertyNo(c.targetId,'business'))}</b><span>${Number(c.unitPrice||0)} ₴/кВт·ч · лимит ${formatBusinessMoney(c.contractAmount||0)}</span><small>${c.status==='expired'?'Завершён':c.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(c.endsAt)}</small></article>`).join('') : '<p class="mn-hydro-note">Контрактов пока нет.</p>';
     renderBusinessStateSaleControl(modal, { businessId: currentId, isOwner: Boolean(s?.isOwner) });
   }
   const stopLiveUpdates = () => { window.clearInterval(liveTimer); window.clearInterval(resyncTimer); liveTimer=0; resyncTimer=0; modal.classList.remove('is-generating'); };
@@ -107,7 +108,7 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
   q('[data-hydro-withdraw-btn]').onclick=()=>run(()=>withdrawHydroMoney(currentId,cityId,Number(q('[data-hydro-withdraw]').value)));
   qa('[data-hydro-equipment]').forEach(b=>b.onclick=()=>run(()=>purchaseHydroEquipment(currentId, cityId, b.dataset.hydroEquipment)));
   const hydroEnd=q('[data-hydro-end]'); if(hydroEnd){hydroEnd.min=new Date(Date.now()+86400000).toISOString().slice(0,10);hydroEnd.value=defaultEndDate();}
-  q('[data-hydro-contract-create]').onclick=()=>run(()=>createHydroContract(currentId, cityId,{ targetId:q('[data-hydro-target]').value, unitPrice:Number(q('[data-hydro-price]').value), contractAmount:Number(q('[data-hydro-amount]').value), endDate:q('[data-hydro-end]').value }));
+  q('[data-hydro-contract-create]').onclick=()=>run(()=>createHydroContract(currentId, cityId,{ targetId:enteredNumber('business',q('[data-hydro-target]').value), unitPrice:Number(q('[data-hydro-price]').value), contractAmount:Number(q('[data-hydro-amount]').value), endDate:q('[data-hydro-end]').value }));
   const onAction=(event)=>{
     const object=event.detail?.object;
     // This event is emitted only by dispatchEntityAction after the player presses E/У
