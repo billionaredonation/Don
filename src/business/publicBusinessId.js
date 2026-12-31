@@ -43,3 +43,4 @@ export function renderPublicBusinessId(container, object) {
   };
   box.appendChild(button);
 }
+
