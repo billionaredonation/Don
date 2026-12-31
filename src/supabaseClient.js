@@ -1,3 +1,4 @@
+import { installNumberActions } from './propertyIds/actions.js';
 // src/supabaseClient.js
 import { createClient } from '@supabase/supabase-js';
 import { connectionFetch, normalizeConnectionError, installConnectionMonitor } from './network/connection.js';
@@ -26,7 +27,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
 // Supabase exposes functions via a getter; retain one wrapped instance so every
 // feature receives the same normalized transport errors, preserving HTTP errors.
 const functions = supabase.functions;
-const invoke = functions.invoke.bind(functions);
+const invoke = installNumberActions(supabase, functions.invoke.bind(functions));
 functions.invoke = async (...args) => {
   try {
     const result = await invoke(...args);
