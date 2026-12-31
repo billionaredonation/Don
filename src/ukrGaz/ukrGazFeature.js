@@ -1,3 +1,4 @@
+import { propertyNo, propertyLabel, enteredConsumer, kindControl } from '../propertyIds/numbers.js';
 import { addSupplierInbox } from '../utilities/utilityRequests.js';
 import './ukrGaz.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
@@ -58,7 +59,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
   let busy = false;
   let liveTimer = 0;
   let lastBalance = null;
-  const consumerDraft = { houseId: '', unitPrice: '10' };
+  const consumerDraft = { kind:'', houseId: '', unitPrice: '10' };
   let withdrawDraft = '1000';
 
   const syncBalance = (result) => {
@@ -114,7 +115,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
       ${maintenanceRequired ? `<p class="mn-gas-note">Матрица выработала ресурс: производство газа остановлено. Обслуживание стоит ${money(s.maintenancePrice ?? 400)} и оплачивается из кассы УкрГаза в блоке «Обслуживание матрицы» ниже. После оплаты нажмите «Запустить».</p>` : ''}
       <div class="mn-gas-ledger"><article><small>Угля переработано</small><b>${liters(s.totalCoalUsed)}</b></article><article><small>Газа произведено</small><b>${liters(s.totalGasProduced)}</b></article><article><small>Поставлено абонентам</small><b>${litersLive(s.totalGasDelivered)}</b></article>${s.isOwner ? `<article><small>Счёт предприятия</small><b>${money(s.cashBalance)}</b></article>` : ''}</div>
       <div class="mn-gas-actions"><button data-gas-start ${!s.isOwner || running || !ready || maintenanceRequired ? 'disabled' : ''}>Запустить</button><button data-gas-stop ${!s.isOwner || !running ? 'disabled' : ''}>Остановить</button><input data-gas-withdraw type="number" min="1" value="${esc(withdrawDraft)}" placeholder="Сумма"><button data-gas-withdraw-button ${s.isOwner ? '' : 'disabled'}>Снять прибыль</button></div>
-      <div class="mn-gas-public-id"><span><small>Публичный ID предприятия</small><code>${esc(s.publicId || plant.id || '—')}</code></span><button data-gas-copy>Копировать</button></div>
+      <div class="mn-gas-public-id"><span><small>ID предприятия</small><code>${esc(propertyNo(currentId,'business'))}</code></span><button data-gas-copy>Копировать</button></div>
       <p class="mn-gas-note">Расход угля: ${liters(s.coalPerHour || 20)}/ч · производство газа: ${liters(s.gasPerHour || 100)}/ч. Для запуска нужен уголь. Управление поставкой — в разделе «Абоненты».</p>
     </section>`;
   }
@@ -137,8 +138,8 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
     const openCount = consumers.filter((item) => item.status === 'active' || item.status === 'offered').length;
     const ready = Boolean(s.equipment?.collection && s.equipment?.purification && s.equipment?.transport);
     return `<section class="mn-gas-page"><div class="mn-gas-consumer-heading"><div><h3>Газоснабжение домов и предприятий</h3><p>Подключение стоит фиксированные 1 000 ₴. Тариф задаёт владелец, но не ниже 10 ₴ за единицу.</p></div><span>${openCount}/10 мест</span></div>
-      ${s.isOwner ? `<div class="mn-gas-offer"><input data-gas-house value="${esc(consumerDraft.houseId)}" placeholder="Публичный ID дома / предприятия"><input data-gas-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за единицу"><button data-gas-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
-      ${s.isOwner ? `<button data-gas-warehouse="${s.supplyRunning?'supply_stop':'supply_start'}" data-value="0">${s.supplyRunning?'Остановить поставку':'Запустить поставку'}</button>` : ''}<div class="mn-gas-consumers">${consumers.length ? consumers.map((item) => `<article><span><small>Объект ${esc(item.houseName || item.houseId)} · ${esc(item.consumerName || 'владелец')}</small><strong>${item.status === 'active' ? item.gasActive ? '🔥 Газ поступает' : esc(gasStopReason(item, s)) : item.status === 'offered' ? '⏳ Ожидает решения' : 'Отказ'}</strong></span><span><small>Тариф</small><b>${money(item.unitPrice)} / ед.</b></span><span><small>Расход объекта</small><b>${item.status === 'active' ? `${liters(item.dailyUnits)} / сутки` : 'Определится при подключении'}</b></span><span><small>Долг</small><b>${money(item.amountDue)}</b></span></article>`).join('') : '<div class="mn-gas-empty">Абонентов пока нет.</div>'}</div>
+      ${s.isOwner ? `<div class="mn-gas-offer">${kindControl(consumerDraft.kind)}<input inputmode="numeric" data-gas-house value="${esc(consumerDraft.houseId)}" placeholder="ID"><input data-gas-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за единицу"><button data-gas-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
+      ${s.isOwner ? `<button data-gas-warehouse="${s.supplyRunning?'supply_stop':'supply_start'}" data-value="0">${s.supplyRunning?'Остановить поставку':'Запустить поставку'}</button>` : ''}<div class="mn-gas-consumers">${consumers.length ? consumers.map((item) => `<article><span><small>${esc(propertyLabel(item.houseId))} ${esc(item.houseName || '')} · ${esc(item.consumerName || 'владелец')}</small><strong>${item.status === 'active' ? item.gasActive ? '🔥 Газ поступает' : esc(gasStopReason(item, s)) : item.status === 'offered' ? '⏳ Ожидает решения' : 'Отказ'}</strong></span><span><small>Тариф</small><b>${money(item.unitPrice)} / ед.</b></span><span><small>Расход объекта</small><b>${item.status === 'active' ? `${liters(item.dailyUnits)} / сутки` : 'Определится при подключении'}</b></span><span><small>Долг</small><b>${money(item.amountDue)}</b></span></article>`).join('') : '<div class="mn-gas-empty">Абонентов пока нет.</div>'}</div>
     </section>`;
   }
 
@@ -149,6 +150,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
     const houseField = content.querySelector('[data-gas-house]');
     const priceField = content.querySelector('[data-gas-price]');
     const withdrawField = content.querySelector('[data-gas-withdraw]');
+    content.querySelector('[data-mn-kind]')?.addEventListener('change', e=>{consumerDraft.kind=e.target.value;});
     houseField?.addEventListener('input', () => { consumerDraft.houseId = houseField.value; });
     priceField?.addEventListener('input', () => { consumerDraft.unitPrice = priceField.value; });
     withdrawField?.addEventListener('input', () => { withdrawDraft = withdrawField.value; });
@@ -158,7 +160,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
     content.querySelector('[data-gas-stop]')?.addEventListener('click', () => run(() => stopUkrGaz(currentId, cityId), 'Предприятие остановлено.'));
     content.querySelector('[data-gas-withdraw-button]')?.addEventListener('click', () => run(() => withdrawUkrGaz(currentId, cityId, Number(withdrawField?.value)), 'Прибыль выведена.'));
     content.querySelector('[data-gas-copy]')?.addEventListener('click', async () => {
-      const id = String(snapshot?.publicId || snapshot?.plant?.id || '');
+      const id = propertyNo(currentId,'business',''); if (!id) return;
       try { await navigator.clipboard.writeText(id); notify('Публичный ID скопирован.', 'success'); } catch { window.prompt('Скопируйте ID:', id); }
     });
     content.querySelector('[data-gas-offer]')?.addEventListener('click', () => {
@@ -166,7 +168,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
       const unitPrice = Number(priceField?.value);
       if (!houseId) { notify('Введите публичный ID дома.', 'error'); return; }
       if (!Number.isFinite(unitPrice) || unitPrice < 10) { notify('Цена газа должна быть не меньше 10 ₴ за единицу.', 'error'); return; }
-      run(() => offerHouseGas(currentId, cityId, houseId, unitPrice), 'Предложение отправлено владельцу объекта.');
+      run(() => offerHouseGas(currentId, cityId, enteredConsumer(content,houseId,cityId), unitPrice), 'Предложение отправлено владельцу объекта.');
     });
   }
 
@@ -226,6 +228,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
     if (type !== 'ukrgaz_plant') return;
     const nextId = plantIdOf(object);
     if (nextId !== currentId) {
+      consumerDraft.kind = '';
       consumerDraft.houseId = '';
       consumerDraft.unitPrice = '10';
       withdrawDraft = '1000';
