@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import { openUtilityRequests } from '../utilities/utilityRequests.js';
 import { state } from '../state.js';
 import { loadPowerInbox, answerPowerOffer, getSubstationError } from '../energySubstation/energySubstationApi.js';
@@ -151,26 +152,8 @@ function getRealMapObjectId(house) {
 }
 
 function getHouseNumber(house) {
-  const explicitNumber = (
-    house?.payload?.houseNumber ||
-    house?.payload?.house_number ||
-    house?.payload?.number ||
-    house?.number ||
-    null
-  );
+  return 'ID ' + propertyNo(house,'house');
 
-  if (explicitNumber !== null && explicitNumber !== undefined && explicitNumber !== '') {
-    return `№ ${String(explicitNumber)}`;
-  }
-
-  const realId = String(getRealMapObjectId(house) || '').trim();
-
-  if (!realId) {
-    return '—';
-  }
-
-  // Если номер не задан, показываем полный ID объекта.
-  return `№ ${realId}`;
 }
 
 
@@ -694,7 +677,7 @@ export function createHouseDetailsController(root, {
     const keys = [getHouseId(house), getRealMapObjectId(house), house?.payload?.houseId, house?.payload?.house_id]
       .map(normalizedHouseKey)
       .filter(Boolean);
-    return keys.some(key => key === offerKey || (Math.min(key.length, offerKey.length) === 6 && key.slice(-6) === offerKey.slice(-6)));
+    return keys.includes(offerKey);
   }
 
   function renderPowerOffer() {
@@ -706,7 +689,7 @@ export function createHouseDetailsController(root, {
     if (powerTariff) powerTariff.textContent = `${formatPowerMoney(offer.retailPrice)} / кВт·ч`;
     if (powerFee) powerFee.textContent = formatPowerMoney(offer.connectionFee);
     if (powerConsumption) powerConsumption.textContent = `${Number(offer.consumptionKwhPerHour) || 5} кВт·ч/час`;
-    if (powerNote) powerNote.textContent = `Подстанция ${offer.substationId || '—'} начнёт подавать электричество сразу после принятия договора.`;
+    if (powerNote) powerNote.textContent = `Подстанция ${propertyNo(offer.substationId,'business')} начнёт подавать электричество сразу после принятия договора.`;
   }
 
   async function refreshPowerOffer() {
@@ -760,7 +743,7 @@ export function createHouseDetailsController(root, {
     if (waterTariff) waterTariff.textContent = `${formatPowerMoney(offer.unitPrice)} / л`;
     if (waterFee) waterFee.textContent = formatPowerMoney(offer.connectionFee);
     if (waterConsumption) waterConsumption.textContent = '75 л/сутки';
-    if (waterNote) waterNote.textContent = `Предприятие ${offer.plantId || '—'} начнёт поставлять питьевую воду сразу после принятия договора.`;
+    if (waterNote) waterNote.textContent = `Предприятие ${propertyNo(offer.plantId,'business')} начнёт поставлять питьевую воду сразу после принятия договора.`;
   }
 
   async function refreshWaterOffer() {
@@ -814,7 +797,7 @@ export function createHouseDetailsController(root, {
     if (gasTariff) gasTariff.textContent = `${formatPowerMoney(offer.unitPrice)} / ед.`;
     if (gasFee) gasFee.textContent = formatPowerMoney(offer.connectionFee);
     if (gasConsumption) gasConsumption.textContent = '75 ед./сутки';
-    if (gasNote) gasNote.textContent = `Предприятие ${offer.plantId || '—'} начнёт поставлять газ для отопления сразу после принятия договора.`;
+    if (gasNote) gasNote.textContent = `Предприятие ${propertyNo(offer.plantId,'business')} начнёт поставлять газ для отопления сразу после принятия договора.`;
   }
 
   async function refreshGasOffer() {
