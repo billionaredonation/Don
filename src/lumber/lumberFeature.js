@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import { cities, normalizeCityId } from '../cities/index.js';
 import { lumberOffersAction } from './lumberOffersApi.js';
 import { syncBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
@@ -656,7 +657,7 @@ export function enableLumberFeature({ root, cityId } = {}) {
         offerTargets = targets.filter(v => v?.factoryId && v?.cityId);
         const available = offerTargets.filter(v => v.canOffer !== false);
         select.innerHTML = '<option value="">' + (available.length ? 'Выберите завод' : 'Нет доступных получателей') + '</option>' + offerTargets.map((v,i) =>
-          `<option value="${i}" ${v.canOffer === false ? 'disabled' : ''}>${offerEscape(v.name || 'Деревообрабатывающий завод')} · ${offerEscape(targetCity(v))} · ${offerEscape(v.publicId || v.factoryId)}${v.isOwn ? ' · Ваш завод' : v.canOffer === false ? ' · Нет владельца' : ''}</option>`).join('');
+          `<option value="${i}" ${v.canOffer === false ? 'disabled' : ''}>${offerEscape(v.name || 'Деревообрабатывающий завод')} · ${offerEscape(targetCity(v))} · ${offerEscape(propertyNo(v.factoryId || v.publicId,'business'))}${v.isOwn ? ' · Ваш завод' : v.canOffer === false ? ' · Нет владельца' : ''}</option>`).join('');
         const index = previous ? offerTargets.findIndex(v => targetKey(v) === targetKey(previous) && v.canOffer !== false) : -1;
         select.value = index >= 0 ? String(index) : '';
         hint.textContent = offerTargets.length
