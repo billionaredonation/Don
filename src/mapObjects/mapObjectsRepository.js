@@ -1,4 +1,6 @@
-import { getPublicBusinessId } from '../business/publicBusinessId.js';
+import { isDirectoryBusiness } from '../business/businessDirectoryModel.js';
+import { refreshNumbers, lookup, reference } from '../propertyIds/numbers.js';
+import { legacyBusinessId as getPublicBusinessId } from '../business/publicBusinessId.js';
 import { supabase } from '../supabaseClient.js';
 import { state } from '../state.js';
 import { getAuthPlayer } from '../auth/playerAuth.js';
@@ -632,6 +634,9 @@ async function fetchRemoteObjects(cityId, options = {}) {
     throw error;
   }
 
+  if (Array.isArray(data) && data.some(row => !lookup(row) && (row.category==='house'||row.type==='house'||isDirectoryBusiness(row)))) {
+    await refreshNumbers(true).catch(error=>console.warn('[MN] property refresh',error));
+  }
   const objects = Array.isArray(data)
     ? data.map(fromDbRow).filter((object) => {
       const type = String(object?.type || object?.payload?.jobType || object?.payload?.businessType || '');
@@ -676,6 +681,7 @@ async function saveRemoteObject(object) {
       ? clearPendingRemoteSync(fromDbRow(data.object))
       : clearPendingRemoteSync(object);
   } catch (rpcError) {
+    if (lookup(object) && (rpcError?.message==='MN_STALE_PROPERTY'||rpcError?.message==='MN_ACTION_UNCONFIRMED')) throw rpcError;
     console.warn('[mapObjectsRepository] admin upsert RPC failed, trying edge function:', rpcError);
   }
 
@@ -689,6 +695,7 @@ async function saveRemoteObject(object) {
       ? clearPendingRemoteSync(fromDbRow(data.object))
       : clearPendingRemoteSync(object);
   } catch (edgeError) {
+    if (lookup(object)) throw edgeError;
     console.warn('[mapObjectsRepository] edge upsert failed, trying direct table upsert:', edgeError);
 
     const { data, error } = await supabase
@@ -726,6 +733,8 @@ async function syncPendingRemoteObjects(objects = []) {
 }
 
 async function syncHouseMapObject(object) {
+  // The number only exists after the map row was committed.
+  await refreshNumbers(true).catch(error=>console.warn('[MN] property refresh',error));
   if (object?.category !== 'house') return object;
 
   try {
@@ -795,12 +804,10 @@ async function deleteRemoteObject(cityId, objectId, options = {}) {
   // an optional RPC. When that RPC was absent/outdated (or had another
   // signature), the admin panel could never delete even though map_objects
   // already allowed the admin client to create and edit rows.
-  const { data: deletedRows, error: directError } = await supabase
-    .from(TABLE_NAME)
-    .delete()
-    .eq('city_id', normalizedCityId)
-    .eq('id', normalizedObjectId)
-    .select('id');
+  const numbered = reference(normalizedObjectId);
+  const { data: deletedRows, error: directError } = numbered
+    ? await supabase.rpc('mn_delete_property',{p_ref:numbered.mnProperty,p_city:normalizedCityId})
+    : await supabase.from(TABLE_NAME).delete().eq('city_id',normalizedCityId).eq('id',normalizedObjectId).select('id');
 
   if (!directError && Array.isArray(deletedRows) && deletedRows.length > 0) {
     return {
@@ -1156,6 +1163,7 @@ export async function deleteMapObject(cityId, objectId, options = {}) {
   }
 
   const result = await deleteRemoteObject(normalizedCityId, objectId, options);
+  await refreshNumbers(true).catch(error=>console.warn('[MN] property refresh',error));
   const objectStillExists = await objectExistsRemote(
     normalizedCityId,
     objectId
@@ -1192,6 +1200,7 @@ export async function clearMapObjects(cityId, options = {}) {
   }
 
   const result = await clearRemoteCity(normalizedCityId, options);
+  await refreshNumbers(true).catch(error=>console.warn('[MN] property refresh',error));
 
   clearLocalObjectsForCity(normalizedCityId);
   saveLocalObjects(normalizedCityId, []);
