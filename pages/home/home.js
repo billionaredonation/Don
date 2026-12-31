@@ -1,3 +1,4 @@
+import { refreshNumbers, propertyNo } from '../../src/propertyIds/numbers.js';
 import { mountCityTravel } from '../../src/travel/launcher.js';
 import { enableCityAtlas } from '../../src/map/kharkivAtlas.js';
 import { isDistrictStreaming, enableDistrictStream, getDistrictAtlas } from '../../src/map/districtStream.js';
@@ -282,20 +283,7 @@ function getHouseSpawnPoint(house = {}) {
 }
 
 function getHouseNumberLabel(house = {}) {
-  const payload = house?.payload || {};
-  const raw =
-    payload.houseNumber ||
-    payload.house_number ||
-    payload.shortId ||
-    payload.houseId ||
-    payload.house_id ||
-    house.id ||
-    house.mapObjectId ||
-    '';
-
-  const text = String(raw || '').trim();
-
-  return text ? `№ ${text.slice(-6).toUpperCase()}` : 'Дом';
+  return 'ID ' + propertyNo(house,'house');
 }
 
 function getHouseClassLabel(house = {}) {
@@ -1189,6 +1177,7 @@ register('home', async (root) => {
   `;
 
   const cityId = normalizeCityId(state.city);
+  await refreshNumbers(true).catch(error=>console.warn('[MN] property index unavailable',error));
   const city = getCityConfig(cityId);
   const dayMode = getUserDayMode();
   const nickname = state.nickname || 'Игрок';
