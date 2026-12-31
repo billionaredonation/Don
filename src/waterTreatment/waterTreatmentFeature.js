@@ -1,3 +1,4 @@
+import { propertyNo, propertyLabel, enteredConsumer, kindControl } from '../propertyIds/numbers.js';
 import { addSupplierInbox } from '../utilities/utilityRequests.js';
 import './waterTreatment.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
@@ -47,7 +48,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
   let busy = false;
   let liveTimer = 0;
   let lastBalance = null;
-  const consumerDraft = { houseId: '', unitPrice: '10' };
+  const consumerDraft = { kind:'', houseId: '', unitPrice: '10' };
   let withdrawDraft = '1000';
 
   const syncBalance = (result) => {
@@ -102,7 +103,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
       <div class="mn-water-flow"><span><i>🌊</i> Водоём</span><b>→</b><span><i>⚙️</i> Водозабор</span><b>→</b><span><i>🧪</i> Очистка</span><b>→</b><span><i>💧</i> Резервуар</span><b>→</b><span><i>🏠</i> Дома</span></div>
       <div class="mn-water-ledger"><article><small>Собрано всего</small><b>${liters(s.totalCollectedLiters)}</b></article><article><small>Очищено</small><b>${liters(s.totalCleanedLiters)}</b></article><article><small>Поставлено домам</small><b>${litersLive(s.totalDeliveredLiters)}</b></article><article><small>Счёт предприятия</small><b>${money(s.cashBalance)}</b></article></div>
       <div class="mn-water-actions"><button data-water-start ${!s.isOwner || running || !ready ? 'disabled' : ''}>Запустить</button><button data-water-stop ${!s.isOwner || !running ? 'disabled' : ''}>Остановить</button><input data-water-withdraw type="number" min="1" value="${esc(withdrawDraft)}" placeholder="Сумма"><button data-water-withdraw-button ${s.isOwner ? '' : 'disabled'}>Снять прибыль</button></div>
-      <div class="mn-water-public-id"><span><small>Публичный ID предприятия</small><code>${esc(s.publicId || plant.id || '—')}</code></span><button data-water-copy>Копировать</button></div>
+      <div class="mn-water-public-id"><span><small>ID предприятия</small><code>${esc(propertyNo(currentId,'business'))}</code></span><button data-water-copy>Копировать</button></div>
       <p class="mn-water-note">Сбор: ${liters(s.collectionLitersPerHour || 150)}/ч · очистка: ${liters(s.purificationLitersPerHour || 100)}/ч. Расчёт выполняется по реально прошедшему времени без постоянного серверного тика.</p>
     </section>`;
   }
@@ -123,8 +124,8 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
     const openCount = consumers.filter((item) => item.status === 'active' || item.status === 'offered').length;
     const ready = Boolean(s.equipment?.collection && s.equipment?.purification && s.equipment?.transport);
     return `<section class="mn-water-page"><div class="mn-water-consumer-heading"><div><h3>Водоснабжение домов и предприятий</h3><p>Норма: дом — 75 л/сутки, магазин — 300, завод — 450. Подключение стоит 1 000 ₴. Тариф задаёт владелец, но не ниже 10 ₴ за литр.</p></div><span>${openCount}/10 мест</span></div>
-      ${s.isOwner ? `<div class="mn-water-offer"><input data-water-house value="${esc(consumerDraft.houseId)}" placeholder="Публичный ID дома / предприятия"><input data-water-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за литр"><button data-water-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
-      <div class="mn-water-consumers">${consumers.length ? consumers.map((item) => `<article><span><small>Дом ${esc(item.houseName || item.houseId)} · ${esc(item.consumerName || 'владелец')}</small><strong>${item.status === 'active' ? item.waterActive ? '💧 Вода поступает' : '⛔ Подача остановлена' : item.status === 'offered' ? '⏳ Ожидает решения' : 'Отказ'}</strong></span><span><small>Тариф</small><b>${money(item.unitPrice)} / л</b></span><span><small>Расход объекта</small><b>${item.status === 'active' ? `${liters(item.dailyLiters)} / сутки` : 'Определится при подключении'}</b></span><span><small>Долг</small><b>${money(item.amountDue)}</b></span></article>`).join('') : '<div class="mn-water-empty">Абонентов пока нет.</div>'}</div>
+      ${s.isOwner ? `<div class="mn-water-offer">${kindControl(consumerDraft.kind)}<input inputmode="numeric" data-water-house value="${esc(consumerDraft.houseId)}" placeholder="ID"><input data-water-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за литр"><button data-water-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
+      <div class="mn-water-consumers">${consumers.length ? consumers.map((item) => `<article><span><small>${esc(propertyLabel(item.houseId))} ${esc(item.houseName || '')} · ${esc(item.consumerName || 'владелец')}</small><strong>${item.status === 'active' ? item.waterActive ? '💧 Вода поступает' : '⛔ Подача остановлена' : item.status === 'offered' ? '⏳ Ожидает решения' : 'Отказ'}</strong></span><span><small>Тариф</small><b>${money(item.unitPrice)} / л</b></span><span><small>Расход объекта</small><b>${item.status === 'active' ? `${liters(item.dailyLiters)} / сутки` : 'Определится при подключении'}</b></span><span><small>Долг</small><b>${money(item.amountDue)}</b></span></article>`).join('') : '<div class="mn-water-empty">Абонентов пока нет.</div>'}</div>
     </section>`;
   }
 
@@ -132,6 +133,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
     const houseField = content.querySelector('[data-water-house]');
     const priceField = content.querySelector('[data-water-price]');
     const withdrawField = content.querySelector('[data-water-withdraw]');
+    content.querySelector('[data-mn-kind]')?.addEventListener('change', e=>{consumerDraft.kind=e.target.value;});
     houseField?.addEventListener('input', () => { consumerDraft.houseId = houseField.value; });
     priceField?.addEventListener('input', () => { consumerDraft.unitPrice = priceField.value; });
     withdrawField?.addEventListener('input', () => { withdrawDraft = withdrawField.value; });
@@ -141,7 +143,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
     content.querySelector('[data-water-stop]')?.addEventListener('click', () => run(() => stopWaterTreatment(currentId, cityId), 'Предприятие остановлено.'));
     content.querySelector('[data-water-withdraw-button]')?.addEventListener('click', () => run(() => withdrawWaterTreatment(currentId, cityId, Number(withdrawField?.value)), 'Прибыль выведена.'));
     content.querySelector('[data-water-copy]')?.addEventListener('click', async () => {
-      const id = String(snapshot?.publicId || snapshot?.plant?.id || '');
+      const id = propertyNo(currentId,'business',''); if (!id) return;
       try { await navigator.clipboard.writeText(id); notify('Публичный ID скопирован.', 'success'); } catch { window.prompt('Скопируйте ID:', id); }
     });
     content.querySelector('[data-water-offer]')?.addEventListener('click', () => {
@@ -149,7 +151,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
       const unitPrice = Number(priceField?.value);
       if (!houseId) { notify('Введите публичный ID объекта.', 'error'); return; }
       if (!Number.isFinite(unitPrice) || unitPrice < 10) { notify('Цена воды должна быть не меньше 10 ₴ за литр.', 'error'); return; }
-      run(() => offerHouseWater(currentId, cityId, houseId, unitPrice), 'Предложение отправлено владельцу объекта.');
+      run(() => offerHouseWater(currentId, cityId, enteredConsumer(content,houseId,cityId), unitPrice), 'Предложение отправлено владельцу объекта.');
     });
   }
 
@@ -206,6 +208,7 @@ export function enableWaterTreatmentFeature({ root, cityId } = {}) {
     if (type !== 'water_treatment_plant') return;
     const nextId = plantIdOf(object);
     if (nextId !== currentId) {
+      consumerDraft.kind = '';
       consumerDraft.houseId = '';
       consumerDraft.unitPrice = '10';
       withdrawDraft = '1000';
