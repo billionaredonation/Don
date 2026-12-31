@@ -160,7 +160,7 @@ function getHouseNumber(house) {
   );
 
   if (explicitNumber !== null && explicitNumber !== undefined && explicitNumber !== '') {
-    return `№ ${String(explicitNumber).slice(0, 12)}`;
+    return `№ ${String(explicitNumber)}`;
   }
 
   const realId = String(getRealMapObjectId(house) || '').trim();
@@ -169,8 +169,8 @@ function getHouseNumber(house) {
     return '—';
   }
 
-  // Это только отображаемый короткий номер, не id для покупки.
-  return `№ ${realId.replace(/-/g, '').slice(-6).toUpperCase()}`;
+  // Если номер не задан, показываем полный ID объекта.
+  return `№ ${realId}`;
 }
 
 
