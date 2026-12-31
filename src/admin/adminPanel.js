@@ -1,3 +1,4 @@
+import { propertyNo, propertyLabel, farmKey } from '../propertyIds/numbers.js';
 import {
   getMapObjectTypesList,
   getMapObjectType,
@@ -511,8 +512,8 @@ export function enableAdminPanel({
     const payload = object?.payload || {};
     farmBusinessIdInput.disabled = isStation;
     farmBusinessIdInput.value = isStation
-      ? objectId
-      : String(payload.farmBusinessId || payload.farm_business_id || '').trim();
+      ? propertyNo(objectId,'business','')
+      : propertyNo(payload.farmBusinessId || payload.farm_business_id,'business','');
     farmBusinessIdInput.placeholder = isStation ? 'ID появится после установки объекта' : 'ID объекта «Ферма · предприятие ООО»';
     if (farmBusinessLinkHelp) farmBusinessLinkHelp.textContent = isStation
       ? 'Этот объект сам является бизнесом фермы: его ID автоматически используется для башни, бочки и всех участков.'
@@ -660,7 +661,7 @@ export function enableAdminPanel({
       return;
     }
 
-    selectedNameEl.textContent = `${object.icon || '◆'} ${object.name || object.type} #${String(object.id || '').slice(-6)}`;
+    selectedNameEl.textContent = `${object.icon || '◆'} ${object.name || object.type} ${propertyLabel(object, '#' + String(object.id || '').slice(-6))}`;
 
     nameInput.value = object.name || '';
     selectedType = object.type || 'marker';
@@ -689,7 +690,7 @@ export function enableAdminPanel({
     objectListEl.innerHTML = objects
       .map((object, index) => {
         const id = String(object.id || '');
-        const shortId = id.slice(-6) || String(index + 1);
+        const shortId = propertyLabel(object, '#' + (id.slice(-6) || String(index + 1)));
         const selectedClass = String(selectedObjectId) === id ? ' is-selected' : '';
         const baseLabel = object.name || object.type || 'Объект';
         const label = baseLabel;
@@ -700,10 +701,10 @@ export function enableAdminPanel({
             class="admin-object-item${selectedClass}"
             type="button"
             data-admin-object-id="${escapeHtml(id)}"
-            title="${escapeHtml(label)} #${escapeHtml(shortId)}"
+            title="${escapeHtml(label)} ${escapeHtml(shortId)}"
           >
             <span>${escapeHtml(object.icon || '◆')} ${escapeHtml(label)}</span>
-            <b>#${escapeHtml(shortId)}${sourceLabel}</b>
+            <b>${escapeHtml(shortId)}${sourceLabel}</b>
           </button>
         `;
       })
@@ -837,7 +838,7 @@ function setEnabled(next) {
     }
     if (isBusinessLegalMapObjectType(selectedConfig.type)) Object.assign(draftPayload, getSelectedBusinessLegalPayload());
     if (isFarmBusinessLinkType(selectedType) && selectedType !== 'farm_station') {
-      const farmBusinessId = String(farmBusinessIdInput?.value || '').trim();
+      const farmBusinessId = farmKey(farmBusinessIdInput?.value);
       const farmLinkError = validateFarmBusinessLink(selectedType, farmBusinessId);
       if (farmLinkError) {
         showAdminNotice(farmLinkError);
@@ -888,7 +889,7 @@ function setEnabled(next) {
     if (isFarmBusinessLinkType(selectedType)) {
       const farmBusinessId = selectedType === 'farm_station'
         ? String(object.id || '')
-        : String(farmBusinessIdInput?.value || '').trim();
+        : farmKey(farmBusinessIdInput?.value);
       const farmLinkError = selectedType === 'farm_station'
         ? ''
         : validateFarmBusinessLink(selectedType, farmBusinessId, { excludeObjectId: object.id });
