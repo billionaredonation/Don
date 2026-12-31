@@ -1,3 +1,4 @@
+import { openUtilityRequests } from '../utilities/utilityRequests.js';
 import { state } from '../state.js';
 import { loadPowerInbox, answerPowerOffer, getSubstationError } from '../energySubstation/energySubstationApi.js';
 import { loadWaterUtility, answerWaterOffer, getWaterError } from '../waterTreatment/waterTreatmentApi.js';
@@ -356,6 +357,7 @@ export function renderHouseDetailsModal() {
 
         <div class="house-details-message" hidden data-house-details-message></div>
 
+        <button type="button" class="mn-ur-launch" data-house-requests hidden>Заявки на подключение ЖКХ</button>
         <section class="house-power-contract" hidden data-house-power-contract>
           <div class="house-power-contract-head">
             <span>⚡ Электроснабжение</span>
@@ -692,7 +694,7 @@ export function createHouseDetailsController(root, {
     const keys = [getHouseId(house), getRealMapObjectId(house), house?.payload?.houseId, house?.payload?.house_id]
       .map(normalizedHouseKey)
       .filter(Boolean);
-    return keys.some(key => key === offerKey || key.slice(-6) === offerKey.slice(-6));
+    return keys.some(key => key === offerKey || (Math.min(key.length, offerKey.length) === 6 && key.slice(-6) === offerKey.slice(-6)));
   }
 
   function renderPowerOffer() {
@@ -869,6 +871,19 @@ export function createHouseDetailsController(root, {
     const classText = getHouseClass(activeHouse);
     const priceText = formatMoney(getHousePrice(activeHouse));
 
+    const requestButton = modal.querySelector('[data-house-requests]');
+    requestButton.hidden = !ownerIsCurrentPlayer;
+    requestButton.onclick = () => {
+      const house = activeHouse;
+      if (!house || !isCurrentPlayerHouseOwner(house)) return;
+      openUtilityRequests({ ids:[getRealMapObjectId(house)], city:house.cityId || house.city_id || house.payload?.cityId }, () => {
+        if (house === activeHouse && !modal.hidden) {
+          void refreshPowerOffer();
+          void refreshWaterOffer();
+          void refreshGasOffer();
+        }
+      });
+    };
     modal.dataset.mode = owned ? 'cef' : 'purchase';
 
     title.textContent = owned
