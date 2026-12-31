@@ -1,3 +1,4 @@
+import { openUtilityRequests } from './utilityRequests.js';
 import { utilitySupplyReason } from '../player/utilitySupplyReason.js';
 import { answerPowerOffer, getSubstationError } from '../energySubstation/energySubstationApi.js';
 import { answerWaterOffer, getWaterError } from '../waterTreatment/waterTreatmentApi.js';
@@ -340,6 +341,7 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
       <article class="${state.gas ? 'is-active' : state.gasConnected ? 'is-stopped' : 'is-missing'}"><i>🔥</i><span><small>Газ</small><strong>${state.gas ? 'Подключён' : state.gasConnected ? 'Подача остановлена' : 'Не подключён'}</strong></span></article>
     </div>
     <p data-business-utility-info ${state.operational ? 'hidden' : ''}>Чтобы подключить предприятие: владелец подстанции отправляет предложение на электричество, водоканал — на воду, УкрГаз — на газ. После отправки договор появится ниже в разделе «Входящие коммунальные договоры», где владелец предприятия сможет его принять.</p>
+    <button type="button" class="mn-ur-launch" data-business-requests>Заявки на подключение ЖКХ</button>
     <div class="mn-utility-notification"><span data-utility-notice role="status" aria-live="polite">Проверяем предложения на подключение…</span><button type="button" data-utility-view>Посмотреть</button></div>
     <div class="mn-business-utility-offers" data-business-utility-offers hidden></div>
     <div class="mn-business-state-sale">
@@ -412,6 +414,19 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
   const renderOptions = { isOwner, objectId, objectIds: ids, showStateSale };
   const options = { container, renderOptions };
   gateRecords.set(container,{key,gate});
+  gate.querySelector('[data-business-requests]').onclick = () => {
+    openUtilityRequests({ ids }, async (showContract) => {
+      if (!gate.isConnected || gateRecords.get(container)?.gate !== gate) return;
+      const box = gate.querySelector('[data-business-utility-offers]');
+      if (!box) return;
+      const pendingRead = portalInFlight.get(idsKey(ids));
+      if (pendingRead) await pendingRead.catch(() => {});
+      if (!gate.isConnected || gateRecords.get(container)?.gate !== gate) return;
+      portalCache.delete(idsKey(ids));
+      await refreshOfferBox(gate, ids, options);
+      if (showContract || !box.hidden) showOffers(gate, ids, options);
+    });
+  };
   gate.querySelector('[data-utility-view]').onclick=()=>{const box=gate.querySelector('[data-business-utility-offers]');if(!box.hidden){box.hidden=true;return;}showOffers(gate,ids,options);};
   void refreshOfferBox(gate, ids, options);
   const offerTimer = setInterval(() => {
