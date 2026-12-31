@@ -1,3 +1,4 @@
+import { lookup, propertyLabel } from '../propertyIds/numbers.js';
 import { supabase } from '../supabaseClient.js';
 import { getWaterError } from '../waterTreatment/waterTreatmentApi.js';
 import { getGasError } from '../ukrGaz/ukrGazApi.js';
@@ -11,6 +12,7 @@ const services = {
 };
 const messages = {
   UR_DENIED_SUPPLIER:'Заявки доступны владельцу предприятия и его представителям.',
+  MN_STALE_PROPERTY:'Этот ID больше не относится к объекту. Открой карту заново.',
   UR_INPUT:'Не удалось обработать данные целиком. Проверь идентификаторы объекта и размер запроса.',
   UR_OBJECT:'Не удалось точно определить объект. Открой его заново.',
   UR_DENIED:'Доступ есть только у владельца или назначенного им представителя.',
@@ -57,6 +59,12 @@ async function request(payload) {
 }
 
 function objectLabel(label, id) {
+  const row=lookup(id);
+  if (row) {
+    const keys=new Set([row.id,...row.aliases]);
+    const title=String(label??'').split(' · ').filter(part=>!keys.has(part)).join(' · ');
+    return `<b>${esc(title)}</b><p class="mn-ur-id">${esc(propertyLabel(id))}</p>`;
+  }
   const title = String(label ?? '');
   const key = String(id ?? '');
   const alreadyShown = title.split(' · ').includes(key);
