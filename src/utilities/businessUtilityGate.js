@@ -1,3 +1,4 @@
+import { propertyNo, lookup } from '../propertyIds/numbers.js';
 import { openUtilityRequests } from './utilityRequests.js';
 import { utilitySupplyReason } from '../player/utilitySupplyReason.js';
 import { answerPowerOffer, getSubstationError } from '../energySubstation/energySubstationApi.js';
@@ -314,6 +315,8 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
   if (!container) return;
   const state = status ? { ...status, checked:status.checked !== false } : { electricity:false, water:false, gas:false, operational:false, missing:['electricity','water','gas'], objectIds:[] };
   const ids = [...new Set([...(Array.isArray(objectIds) ? objectIds : []), ...(Array.isArray(state.objectIds) ? state.objectIds : []), objectId].map(v=>String(v??'').trim()).filter(Boolean))];
+  const property=(objectIds||[]).map(id=>lookup(id,'business')).find(Boolean) || lookup(objectId,'business');
+  if (property) ids.splice(0,ids.length,property.id);
   const key=JSON.stringify([isOwner,idsKey(ids),objectId,showStateSale]);
   const previous=gateRecords.get(container);
   if(isOwner && previous?.key===key){
@@ -333,7 +336,7 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
   gate.innerHTML = `
     <div class="mn-business-utility-gate__head">
       <span><small>${state.operational ? 'КОММУНАЛЬНЫЕ СЕТИ ПОДКЛЮЧЕНЫ' : 'ПРЕДПРИЯТИЕ НЕ РАБОТАЕТ'}</small><strong>${state.operational ? 'Все обязательные подключения активны' : 'Подключите воду, газ и электричество, чтобы предприятие начало работать и функционировать.'}</strong></span>
-      ${objectId ? `<b>ID ${esc(objectId)}</b>` : ''}
+      ${objectId ? `<b>ID ${esc(propertyNo(ids[0],"business"))}</b>` : ''}
     </div>
     <div class="mn-business-utility-gate__services">
       <article class="${state.electricity ? 'is-active' : state.electricityConnected ? 'is-stopped' : 'is-missing'}"><i>⚡</i><span><small>Электричество</small><strong>${state.electricity ? 'Подключено' : state.electricityConnected ? 'Подача остановлена' : 'Не подключено'}</strong></span></article>
@@ -359,7 +362,7 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
   const saleButton = gate.querySelector('[data-business-state-sale]');
   if (saleButton) {
     saleButton.onclick = async () => {
-      const saleId = String(objectId || ids[0] || '').trim();
+      const saleId = String(ids[0] || objectId || '').trim();
       if (!saleId) return;
 
       saleButton.disabled = true;
@@ -445,7 +448,7 @@ export function renderBusinessUtilityGate(container, status, { isOwner = false, 
 // Rebuild on business switch, ownership change, or replacement of its DOM.
 export function syncBusinessUtilityGate(container, { isOwner = false, objectId = '', objectIds = [] } = {}) {
   if(!container)return;
-  const ids=[...new Set([objectId,...objectIds].map(v=>String(v||'').trim()).filter(v=>v&&v!=='—'))];
+  const ids=[...new Set([...objectIds,objectId].map(v=>String(v||'').trim()).filter(v=>v&&v!=='—'))];
   if(!isOwner||!ids.length){clearBusinessUtilityGate(container);return;}
   renderBusinessUtilityGate(container,null,{isOwner:true,objectId,objectIds:ids,showStateSale:false});
 }
