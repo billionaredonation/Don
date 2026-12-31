@@ -1,3 +1,4 @@
+import { addSupplierInbox } from '../utilities/utilityRequests.js';
 import './ukrGaz.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
 import '../community/statePurchaseBenefit.css';
@@ -136,7 +137,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
     const openCount = consumers.filter((item) => item.status === 'active' || item.status === 'offered').length;
     const ready = Boolean(s.equipment?.collection && s.equipment?.purification && s.equipment?.transport);
     return `<section class="mn-gas-page"><div class="mn-gas-consumer-heading"><div><h3>Газоснабжение домов и предприятий</h3><p>Подключение стоит фиксированные 1 000 ₴. Тариф задаёт владелец, но не ниже 10 ₴ за единицу.</p></div><span>${openCount}/10 мест</span></div>
-      ${s.isOwner ? `<div class="mn-gas-offer"><input data-gas-house maxlength="120" value="${esc(consumerDraft.houseId)}" placeholder="Публичный ID дома / предприятия"><input data-gas-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за единицу"><button data-gas-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
+      ${s.isOwner ? `<div class="mn-gas-offer"><input data-gas-house value="${esc(consumerDraft.houseId)}" placeholder="Публичный ID дома / предприятия"><input data-gas-price type="number" min="10" step="0.01" value="${esc(consumerDraft.unitPrice)}" placeholder="₴ за единицу"><button data-gas-offer ${openCount >= 10 || !ready ? 'disabled' : ''}>${ready ? 'Предложить договор' : 'Сначала установите все системы'}</button></div>` : ''}
       ${s.isOwner ? `<button data-gas-warehouse="${s.supplyRunning?'supply_stop':'supply_start'}" data-value="0">${s.supplyRunning?'Остановить поставку':'Запустить поставку'}</button>` : ''}<div class="mn-gas-consumers">${consumers.length ? consumers.map((item) => `<article><span><small>Объект ${esc(item.houseName || item.houseId)} · ${esc(item.consumerName || 'владелец')}</small><strong>${item.status === 'active' ? item.gasActive ? '🔥 Газ поступает' : esc(gasStopReason(item, s)) : item.status === 'offered' ? '⏳ Ожидает решения' : 'Отказ'}</strong></span><span><small>Тариф</small><b>${money(item.unitPrice)} / ед.</b></span><span><small>Расход объекта</small><b>${item.status === 'active' ? `${liters(item.dailyUnits)} / сутки` : 'Определится при подключении'}</b></span><span><small>Долг</small><b>${money(item.amountDue)}</b></span></article>`).join('') : '<div class="mn-gas-empty">Абонентов пока нет.</div>'}</div>
     </section>`;
   }
@@ -185,6 +186,7 @@ export function enableUkrGazFeature({ root, cityId } = {}) {
       : null;
     modal.classList.toggle('is-running', Boolean(snapshot?.running));
     content.innerHTML = activeTab === 'warehouse' ? warehouseView() : activeTab === 'equipment' ? equipmentView() : activeTab === 'consumers' ? consumersView() : overview();
+    if (activeTab==='consumers' && (snapshot?.plant?.ownerId || snapshot?.isOwner || snapshot?.ownerId)) addSupplierInbox(content,'gas',currentId,cityId);
     if(!snapshot?.plant?.ownerId&&!snapshot?.ownerId)void renderStatePurchaseBenefit(content,{basePrice:3000000,priceSelector:'.mn-gas-buy strong'});
     renderBusinessStateSaleControl(content, { businessId: currentId, isOwner: Boolean(snapshot?.isOwner) });
     if (snapshot?.isOwner && ['overview', 'equipment'].includes(activeTab)) {
