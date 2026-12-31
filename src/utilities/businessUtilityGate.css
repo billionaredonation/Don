@@ -22,3 +22,23 @@
 .mn-business-utility-gate>[data-business-utility-info]{height:40px;overflow:auto}
 .mn-business-utility-gate>[data-business-utility-info][hidden]{display:block!important;visibility:hidden}
 .mn-business-utility-offers{max-height:260px;overflow:auto;overscroll-behavior:contain}
+
+/* Reserve space for short notices and let longer text use additional lines. */
+.mn-business-utility-gate .mn-utility-notification {
+  height:auto; max-height:none; overflow:visible; flex-wrap:wrap;
+}
+.mn-business-utility-gate .mn-utility-notification [data-utility-notice] {flex:1 1 155px}
+.mn-business-utility-gate .mn-business-utility-gate__head strong {min-height:36px}
+.mn-business-utility-gate .mn-business-utility-gate__services article strong {min-height:28px}
+.mn-business-utility-gate [data-utility-reason] {min-height:32px}
+.mn-business-utility-gate>[data-business-utility-info] {min-height:40px}
+.mn-business-utility-gate :is([data-utility-notice],[data-utility-reason],[data-business-utility-info],strong,b,span,small,button) {
+  height:auto!important; max-height:none!important; overflow:visible!important;
+  white-space:normal!important; text-overflow:clip!important; overflow-wrap:anywhere!important;
+  -webkit-line-clamp:unset!important; min-width:0; max-width:100%; box-sizing:border-box;
+}
+.mn-business-utility-gate .mn-business-utility-gate__head {flex-wrap:wrap}
+.mn-business-utility-gate .mn-business-utility-gate__head>span {flex:1 1 190px}
+.mn-business-utility-gate .mn-business-utility-offer {flex-wrap:wrap}
+.mn-business-utility-gate .mn-business-utility-offer>div:first-child {min-width:0;flex:1 1 180px}
+.mn-business-utility-gate .mn-business-utility-offer__actions {flex-wrap:wrap;max-width:100%}
