@@ -1,3 +1,4 @@
+import { propertyNo, enteredNumber } from '../propertyIds/numbers.js';
 import './nuclearPower.css';
 import { formatBusinessMoney } from '../business/businessConfig.js';
 import { loadNuclearSnapshot, setNuclearRunning, discardNuclearEnergy, createNuclearContract, getNuclearError } from './nuclearPowerApi.js';
@@ -10,7 +11,7 @@ const plantIdOf = (o) => String(o?.payload?.nuclearPlantId || o?.payload?.nuclea
 
 function markup() {
   return `<div class="mn-nuclear-backdrop" data-nuclear-modal hidden><section class="mn-nuclear-panel">
-    <header><div><small>ГОСУДАРСТВЕННЫЙ ЭНЕРГЕТИЧЕСКИЙ ОБЪЕКТ</small><h2>☢️ Атомная электростанция</h2><p>Реакторный блок → генератор → государственный накопитель → подстанции</p></div><button type="button" data-nuclear-close aria-label="Закрыть">×</button></header>
+    <header><div><small>ГОСУДАРСТВЕННЫЙ ЭНЕРГЕТИЧЕСКИЙ ОБЪЕКТ</small><h2>☢️ Атомная электростанция · ID <span data-nuclear-id></span></h2><p>Реакторный блок → генератор → государственный накопитель → подстанции</p></div><button type="button" data-nuclear-close aria-label="Закрыть">×</button></header>
     <nav><button type="button" class="is-active" data-nuclear-tab="station">Станция</button><button type="button" data-nuclear-tab="contracts">Контракты</button></nav>
     <main>
       <section data-nuclear-page="station"><div class="mn-nuclear-stats"><article><small>Статус</small><strong data-nuclear-status>Загрузка…</strong></article><article><small>Энергия</small><strong data-nuclear-energy>—</strong></article><article><small>Выработка</small><strong data-nuclear-rate>10 кВт·ч / сек.</strong></article><article><small>Владелец</small><strong>Государство</strong></article></div>
@@ -41,7 +42,7 @@ export function enableNuclearPowerFeature({root,cityId}={}) {
     q('[data-nuclear-rate]').textContent=`${rate.toLocaleString('ru-RU')} кВт·ч / сек.`;
     q('[data-nuclear-core-label]').textContent=generating?'Стабильная генерация':energy>=capacity?'Ожидание разгрузки сети':'Генерация остановлена';
     q('[data-nuclear-start]').disabled=busy||Boolean(s.running)||energy>=capacity;q('[data-nuclear-stop]').disabled=busy||!s.running;q('[data-nuclear-discard]').disabled=busy||energy<=0;
-    q('[data-nuclear-contract-list]').innerHTML=(s.contracts||[]).length?(s.contracts||[]).map(c=>`<article><span><strong>${esc(c.targetId)}</strong><small>${c.status==='expired'?'Завершён':c.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(c.endsAt)}</small></span><b>${Number(c.unitPrice||0).toLocaleString('ru-RU')} ₴/кВт·ч</b><em>${formatBusinessMoney(c.contractAmount||0)}</em></article>`).join(''):'<p class="mn-nuclear-note">Договоров пока нет.</p>';
+    q('[data-nuclear-contract-list]').innerHTML=(s.contracts||[]).length?(s.contracts||[]).map(c=>`<article><span><strong>${esc(propertyNo(c.targetId,'business'))}</strong><small>${c.status==='expired'?'Завершён':c.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(c.endsAt)}</small></span><b>${Number(c.unitPrice||0).toLocaleString('ru-RU')} ₴/кВт·ч</b><em>${formatBusinessMoney(c.contractAmount||0)}</em></article>`).join(''):'<p class="mn-nuclear-note">Договоров пока нет.</p>';
   }
   const stopLive=()=>{clearInterval(liveTimer);clearInterval(resyncTimer);liveTimer=0;resyncTimer=0;modal.classList.remove('is-generating');};
   const startLive=()=>{stopLive();liveTimer=setInterval(()=>{if(!modal.hidden&&snapshot)render();},250);resyncTimer=setInterval(()=>{if(!modal.hidden&&!busy&&currentId)refresh().catch(()=>{});},15000);};
@@ -53,11 +54,12 @@ export function enableNuclearPowerFeature({root,cityId}={}) {
   q('[data-nuclear-stop]').onclick=()=>run(()=>setNuclearRunning(currentId,cityId,false),'Генерация АЭС остановлена.');
   q('[data-nuclear-discard]').onclick=()=>{if(window.confirm('Полностью утилизировать всю накопленную электроэнергию АЭС?'))run(()=>discardNuclearEnergy(currentId,cityId),'Накопленная энергия утилизирована.');};
   const nuclearEnd=q('[data-nuclear-end]');if(nuclearEnd){nuclearEnd.min=new Date(Date.now()+86400000).toISOString().slice(0,10);nuclearEnd.value=defaultEndDate();}
-  q('[data-nuclear-contract-create]').onclick=()=>run(()=>createNuclearContract(currentId,cityId,{targetId:q('[data-nuclear-target]').value,unitPrice:Number(q('[data-nuclear-price]').value),contractAmount:Number(q('[data-nuclear-amount]').value),endDate:q('[data-nuclear-end]').value}),'Договор сохранён.');
+  q('[data-nuclear-contract-create]').onclick=()=>run(()=>createNuclearContract(currentId,cityId,{targetId:enteredNumber('business',q('[data-nuclear-target]').value),unitPrice:Number(q('[data-nuclear-price]').value),contractAmount:Number(q('[data-nuclear-amount]').value),endDate:q('[data-nuclear-end]').value}),'Договор сохранён.');
   const onAction=async(event)=>{
     const object=event.detail?.object;
     if(String(object?.type||object?.payload?.jobType||'')!=='nuclear_power_plant'||accessChecking)return;
     currentId=plantIdOf(object);
+    q('[data-nuclear-id]').textContent=propertyNo(object,'business');
     if(!currentId)return;
     accessChecking=true;
     try{
