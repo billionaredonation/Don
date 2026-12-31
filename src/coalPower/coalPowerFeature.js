@@ -1,3 +1,4 @@
+import { propertyNo, enteredNumber } from '../propertyIds/numbers.js';
 import './coalPower.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
 import '../community/statePurchaseBenefit.css';
@@ -87,7 +88,7 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
     q('[data-coal-power-note]').textContent = generating ? 'УЭС вырабатывает 1,5 кВт·ч/сек. и расходует 3 единицы угля в секунду.' : 'Для запуска нужны все три узла инфраструктуры и минимум 20 единиц обыкновенного угля.';
     q('[data-coal-power-buy]').hidden = Boolean(plant.ownerId); q('[data-coal-power-owned]').hidden = !plant.ownerId;
     if(!plant.ownerId)void renderStatePurchaseBenefit(modal,{basePrice:20000000,priceSelector:'[data-coal-power-buy] strong'});
-    q('[data-coal-power-owner]').textContent = plant.ownerName || 'Государство'; q('[data-coal-power-public-id]').textContent = state.publicId || '—';
+    q('[data-coal-power-owner]').textContent = plant.ownerName || 'Государство'; q('[data-coal-power-public-id]').textContent = propertyNo(currentId,'business');
     q('[data-coal-power-player-coal]').textContent = Number(state.playerCoalQuantity || 0).toLocaleString('ru-RU');
     q('[data-coal-power-warehouse-stock]').textContent = `${Math.floor(coal).toLocaleString('ru-RU')} ед.`;
     q('[data-coal-power-warehouse-cash]').textContent = formatBusinessMoney(warehouse.cashBalance || 0);
@@ -112,7 +113,7 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
     q('[data-coal-power-sell]').disabled = busy || !plant.ownerId || !warehouse.procurementEnabled || Number(warehouse.coalBuyPrice || 0) <= 0 || Number(warehouse.cashBalance || 0) < Number(warehouse.coalBuyPrice || 0) || Number(state.playerCoalQuantity || 0) < 1;
     qa('[data-coal-power-equipment]').forEach((button) => { const done = Boolean(installed[button.dataset.coalPowerEquipment]); button.disabled = busy || !state.isOwner || done; button.textContent = done ? 'Куплено' : 'Купить'; });
     q('[data-coal-power-contract-create]').disabled = busy || !state.isOwner;
-    q('[data-coal-power-contract-list]').innerHTML = (state.contracts || []).length ? state.contracts.map((contract) => `<article><span><strong>${esc(contract.targetId)}</strong><small>${contract.status==='expired'?'Завершён':contract.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(contract.endsAt)}</small></span><b>${Number(contract.unitPrice || 0).toLocaleString('ru-RU')} ₴/кВт·ч</b><em>${formatBusinessMoney(contract.contractAmount || 0)}</em></article>`).join('') : '<p class="mn-coal-note">Договоров пока нет.</p>';
+    q('[data-coal-power-contract-list]').innerHTML = (state.contracts || []).length ? state.contracts.map((contract) => `<article><span><strong>${esc(propertyNo(contract.targetId,'business'))}</strong><small>${contract.status==='expired'?'Завершён':contract.status==='active'?'Действует':'Ожидает решения'} · до ${contractDate(contract.endsAt)}</small></span><b>${Number(contract.unitPrice || 0).toLocaleString('ru-RU')} ₴/кВт·ч</b><em>${formatBusinessMoney(contract.contractAmount || 0)}</em></article>`).join('') : '<p class="mn-coal-note">Договоров пока нет.</p>';
     renderBusinessStateSaleControl(modal, { businessId: currentId, isOwner: Boolean(state?.isOwner) });
   }
 
@@ -137,7 +138,7 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
   q('[data-coal-power-stop]').onclick = () => run(() => stopCoalPowerPlant(currentId, cityId), 'УЭС остановлена.');
   q('[data-coal-power-discard]').onclick = () => { if (window.confirm('Полностью утилизировать накопленную электроэнергию УЭС?')) run(() => discardCoalPowerEnergy(currentId, cityId), 'Накопленная энергия утилизирована.'); };
   const coalPowerEnd = q('[data-coal-power-end]'); if (coalPowerEnd) { coalPowerEnd.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10); coalPowerEnd.value = defaultEndDate(); }
-  q('[data-coal-power-contract-create]').onclick = () => run(() => createCoalPowerContract(currentId, cityId, { targetId: q('[data-coal-power-target]').value, unitPrice: Number(q('[data-coal-power-price]').value), contractAmount: Number(q('[data-coal-power-amount]').value), endDate: q('[data-coal-power-end]').value }), 'Договор сохранён.');
+  q('[data-coal-power-contract-create]').onclick = () => run(() => createCoalPowerContract(currentId, cityId, { targetId:enteredNumber('business',q('[data-coal-power-target]').value), unitPrice: Number(q('[data-coal-power-price]').value), contractAmount: Number(q('[data-coal-power-amount]').value), endDate: q('[data-coal-power-end]').value }), 'Договор сохранён.');
   const onAction = (event) => { const object = event.detail?.object; const rawType = String(object?.type || ''); const objectType = rawType === 'marker' ? String(object?.payload?.jobType || object?.payload?.type || rawType) : String(rawType || object?.payload?.jobType || object?.payload?.type || ''); if (objectType !== 'coal_power_plant') return; currentId = plantIdOf(object); if (!currentId) return; modal.hidden = false; setTab('station'); startLive(); refresh().catch((error) => notify(getCoalPowerError(error), 'error')); };
   window.addEventListener('mn:coal-power-object-action', onAction);
   return () => { stopLive(); window.removeEventListener('keydown', onKey); window.removeEventListener('mn:coal-power-object-action', onAction); modal.remove(); };
