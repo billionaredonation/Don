@@ -146,19 +146,17 @@ export async function fetchPlayerOwnedHouses({ playerId, cityId = null } = {}) {
 
   try {
     const safePlayerId = escapePostgrestFilterValue(rawPlayerId);
-    let query = supabase
-      .from('map_objects')
-      .select('*')
-      .or(`payload->>ownerId.eq.${safePlayerId},payload->>owner_id.eq.${safePlayerId}`)
-      .limit(20);
-
-    if (cityId) {
-      query = query.eq('city_id', String(cityId));
+    const data = [];
+    for (let offset=0; ; offset+=500) {
+      let query = supabase.from('map_objects').select('*')
+        .or(`payload->>ownerId.eq.${safePlayerId},payload->>owner_id.eq.${safePlayerId}`)
+        .order('id').range(offset,offset+499);
+      if (cityId) query=query.eq('city_id',String(cityId));
+      const {data:page,error}=await query;
+      if (error) throw error;
+      data.push(...(page||[]));
+      if (!page || page.length<500) break;
     }
-
-    const { data, error } = await query;
-
-    if (error) throw error;
 
     return (Array.isArray(data) ? data : [])
       .filter(isHouseObject)
