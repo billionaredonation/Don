@@ -605,3 +605,4 @@ export function enableBusinessPayrollFeature({ root, cityId } = {}) {
     document.body.classList.remove('mn-payroll-open');
   };
 }
+
