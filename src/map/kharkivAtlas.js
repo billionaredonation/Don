@@ -100,8 +100,7 @@ export function enableCityAtlas(root, viewport, player, city, atlas) {
     <button type="button" class="kh-me"><i></i><span></span></button>
     <div class="kh-status" role="status" hidden>
       <span></span><button type="button" hidden>Повторить</button>
-    </div>
-    <small><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></small>`;
+    </div>`;
   document.body.append(dialog);
   const find = s => dialog.querySelector(s);
   const canvas = find('canvas'), ctx = canvas.getContext('2d'), select = find('select');
@@ -116,7 +115,7 @@ export function enableCityAtlas(root, viewport, player, city, atlas) {
       if (group.children.length) select.append(group);
     }
   }
-  const controls = [...dialog.querySelectorAll('.kh-top,.kh-zoom,.kh-close,.kh-me,small')];
+  const controls = [...dialog.querySelectorAll('.kh-top,.kh-zoom,.kh-close,.kh-me')];
   const image = new Image();
   let width, height, size, left, top, fit, frame = 0, timer = 0, version = 0;
   let mode = 'city', active = false;
