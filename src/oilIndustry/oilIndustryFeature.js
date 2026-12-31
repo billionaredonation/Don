@@ -1,3 +1,4 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 import { syncBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import './oilIndustry.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
@@ -31,7 +32,7 @@ export function enableOilIndustryFeature({ root, cityId }) {
   }
   function overview() {
     const total=Number(s.crude)+Number(s.petrol)+Number(s.petrol92||0)+Number(s.diesel);
-    return `${setupHelp()}<p>ID для подключения коммунальных услуг: <code>${esc(s.id)}</code></p><div class="mn-oil-grid"><article><small>Владелец</small><strong>${esc(s.ownerName||'Государство')}</strong></article><article><small>Заполнено / ёмкость</small><strong>${num(total)} / ${num(s.capacity)} л</strong></article><article><small>В пути на склад</small><strong>${num(s.reservedIncoming)} л</strong></article></div>
+    return `${setupHelp()}<p>ID <code>${esc(propertyNo(id,'business'))}</code></p><div class="mn-oil-grid"><article><small>Владелец</small><strong>${esc(s.ownerName||'Государство')}</strong></article><article><small>Заполнено / ёмкость</small><strong>${num(total)} / ${num(s.capacity)} л</strong></article><article><small>В пути на склад</small><strong>${num(s.reservedIncoming)} л</strong></article></div>
     <div class="mn-oil-grid">${products().map(p=>`<article><small>${names[p]}</small><strong>${num(s[p])} л</strong></article>`).join('')}</div>
     ${!s.ownerId?`<p>Покупка предприятия: <b data-oil-state-price>${money(s.purchasePrice)}</b>. Оборудование приобретается отдельно за ${money(s.equipmentPrice)} со счёта предприятия.</p>${actionButton('purchase','Купить предприятие')}`:''}
     ${s.kind==='oil_well'?`<p>Добыча: 1 л за 2 секунды (1 800 л/час). ${s.maintenanceRequired?'🛠 Требуется обслуживание':s.running?(Number(s.crude)>=Number(s.capacity)?'Резервуар заполнен, добыча приостановлена.':'🟢 Добыча работает.'):'⏸ Добыча остановлена.'}</p>${s.isOwner?actionButton('start','Запустить добычу',s.running||!s.equipment||s.maintenanceRequired)+actionButton('stop','Остановить',!s.running):''}`:''}
