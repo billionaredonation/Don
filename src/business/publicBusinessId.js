@@ -1,4 +1,10 @@
+import { propertyNo } from '../propertyIds/numbers.js';
 export function getPublicBusinessId(value = {}) {
+  return propertyNo(value,'business');
+}
+
+// Retain legacy aliases in existing map payloads. They are never used as display numbers.
+export function legacyBusinessId(value = {}) {
   const payload = value?.payload && typeof value.payload === 'object' ? value.payload : {};
   const candidates = [value?.publicBusinessId, value?.public_business_id,
     payload.publicBusinessId, payload.public_business_id,
@@ -20,7 +26,7 @@ export function renderPublicBusinessId(container, object) {
   box.replaceChildren();
   const id = getPublicBusinessId(object);
   const label = document.createElement('span');
-  label.textContent = id === '—' ? 'Публичный ID не назначен — подключение ЖКХ по номеру недоступно.' : `Публичный ID для ЖКХ: ${id}`;
+  label.textContent = id === '—' ? 'Публичный ID не назначен — подключение ЖКХ по номеру недоступно.' : `ID ${id}`;
   box.appendChild(label);
   if (id === '—') return;
   const button = document.createElement('button');
