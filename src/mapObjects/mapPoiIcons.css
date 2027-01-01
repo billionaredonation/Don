@@ -47,3 +47,9 @@
 @keyframes mn-poi-lamp{0%,100%{opacity:.32}50%{opacity:1}}
 @keyframes mn-poi-pump{0%,100%{transform:rotate(-9deg)}50%{transform:rotate(11deg)}}
 @media(prefers-reduced-motion:reduce){.mn-poi-visual .mn-poi-rotor{display:none!important}.mn-poi-visual .mn-poi-static{visibility:visible!important}}
+
+/* Scale artwork only: world coordinates and interaction hitboxes stay intact. */
+.mn-poi-visual { transform:translate(-50%,-50%) scale(var(--mn-poi-density-scale,1)); transition:transform 160ms ease-out; }
+.map-object.mn-poi-local-world > .mn-poi-visual {transform:translate(-50%,-50%) scale(var(--map-entity-scale,1)) scale(var(--mn-poi-density-scale,1));}
+.mn-poi-visual:not(.mn-poi-animated) .mn-poi-ground {filter:none;opacity:.65;}
+@media(prefers-reduced-motion:reduce){.mn-poi-visual{transition:none;}}
