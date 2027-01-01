@@ -47,7 +47,7 @@ export function getMapPoiState(object, key) {
 }
 
 export function getMapPoiSize(key) {
-  return key === 'house' ? 26 : key === 'transformer' ? 32 : 42;
+  return key === 'house' ? 20 : key === 'transformer' ? 24 : 30;
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -142,20 +142,40 @@ function reconcile() {
   for (const icon of visible) if (!icon.isConnected) releaseMapPoiIcon(icon);
   for (const icon of active) if (!icon.isConnected) releaseMapPoiIcon(icon);
   waitingForTerrain = false;
-  const limit = isMobile() ? 18 : 40;
+  const mobile = isMobile();
+  const limit = mobile ? 12 : 24;
   const now = performance.now();
-  // Only actual viewport intersections are eligible. Dense areas retain the
-  // same sharp front SVG for the remainder, rather than hundreds of 3D meshes.
-  const ranked = reducedMotion() || document.hidden ? [] : [...visible].filter(icon => {
-    if (!icon.isConnected) return false;
-    if (terrainReady(icon,now)) return true;
-    waitingForTerrain = true;
-    return false;
-  }).map(icon => {
+  const cells = new Map();
+  const cellSize = 48;
+  const entries = [];
+  for (const icon of visible) {
+    if (!icon.isConnected) continue;
     const r = icon.getBoundingClientRect();
-    const priority = icon.closest('.mn-poi-nearby, .map-object-nearby, .map-object-selected') ? -1e6 : icon.dataset.mnPoiKey === 'house' ? 1e5 : 0;
-    return {icon, distance:priority+Math.hypot(r.left+r.width/2-window.innerWidth/2,r.top+r.height/2-window.innerHeight/2)};
-  }).sort((a,b)=>a.distance-b.distance).slice(0,limit).map(x=>x.icon);
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const gx = Math.floor(x / cellSize), gy = Math.floor(y / cellSize);
+    const key = `${gx}:${gy}`;
+    cells.set(key, (cells.get(key) || 0) + 1);
+    const priority = Boolean(icon.closest('.mn-poi-nearby, .map-object-nearby, .map-object-selected'));
+    entries.push({icon,x,y,gx,gy,priority});
+  }
+  const candidates = [];
+  for (const e of entries) {
+    let density = 0;
+    for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) {
+      density += cells.get(`${e.gx+dx}:${e.gy+dy}`) || 0;
+    }
+    const distance = Math.hypot(e.x-window.innerWidth/2,e.y-window.innerHeight/2);
+    const factor = e.priority ? 1.12 : density >= 10 ? .58 : density >= 5 ? .75 : distance > 180 ? .85 : 1;
+    const value = String(factor);
+    if (e.icon.style.getPropertyValue('--mn-poi-density-scale') !== value) {
+      e.icon.style.setProperty('--mn-poi-density-scale',value);
+    }
+    if (document.hidden || reducedMotion()) continue;
+    if (!e.priority && (distance > (mobile ? 160 : 260) || density >= 10)) continue;
+    if (!terrainReady(e.icon,now)) { waitingForTerrain = true; continue; }
+    candidates.push({icon:e.icon, distance:distance-(e.priority ? 100000 : 0)-(active.has(e.icon) ? 18 : 0)});
+  }
+  const ranked = candidates.sort((a,b)=>a.distance-b.distance).slice(0,limit).map(e=>e.icon);
   const desired = new Set(ranked);
   for (const icon of [...active]) if (!desired.has(icon)) setAnimated(icon,false);
   pending = ranked.filter(icon => !active.has(icon));
@@ -203,7 +223,7 @@ function scheduleWork(delay = 0) {
 
 function scheduleReconcile() {
   dirty = true;
-  scheduleWork();
+  scheduleWork(100);
 }
 
 function ensureObserver() {
@@ -218,6 +238,8 @@ function ensureObserver() {
     scheduleReconcile();
   }, {threshold:[0,0.01]});
   document.addEventListener('visibilitychange',scheduleReconcile);
+  window.addEventListener('mn:map-camera-focus', scheduleReconcile, {passive:true});
+  window.addEventListener('resize', scheduleReconcile, {passive:true});
   window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',scheduleReconcile);
 }
 
