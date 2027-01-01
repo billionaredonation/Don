@@ -1,4 +1,4 @@
-import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
+import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
 import { lumberOffersAction } from '../lumber/lumberOffersApi.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
@@ -49,7 +49,7 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-wood-modal]');
-  const initialTabs = createPurchaseFirstTabs(modal, '[data-wood-tab]', name => setTab(name), 'management', 'production');
+  const initialTabs = createFactoryPurchaseCard(modal, '[data-wood-tab]', name => setTab(name), 'management', 'production', cityId, 'Перерабатывает древесину в деревянные детали для дальнейшего производства.');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -66,7 +66,7 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
     q('[data-wood-cash]').textContent = snapshot?.isOwner ? formatWoodMoney(business.cash) : 'Скрыто';
     q('[data-wood-buy]').hidden = Boolean(business.ownerId);
     q('[data-wood-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
-    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId), { canWork: snapshot?.canProduce, isOwner: snapshot?.isOwner, busy });
     q('[data-wood-owned]').hidden = !business.ownerId;
     q('[data-wood-owner]').textContent = business.ownerName || 'Государство';
     q('[data-wood-public-id]').textContent = currentPublicId;
@@ -162,4 +162,3 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
   window.addEventListener('mn:wood-processing-object-action', onObjectAction);
   return () => { window.removeEventListener('mn:wood-processing-object-action', onObjectAction); modal.remove(); };
 }
-
