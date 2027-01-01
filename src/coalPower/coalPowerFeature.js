@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { propertyNo, enteredNumber } from '../propertyIds/numbers.js';
 import './coalPower.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
@@ -52,11 +53,12 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-coal-power-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-coal-power-tab]', name => setTab(name), 'infrastructure', 'station');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentId = '', snapshot = null, snapshotAt = Date.now(), busy = false, liveTimer = 0, resyncTimer = 0;
   const setTab = (name) => { qa('[data-coal-power-tab]').forEach((button) => button.classList.toggle('is-active', button.dataset.coalPowerTab === name)); qa('[data-coal-power-page]').forEach((page) => { page.hidden = page.dataset.coalPowerPage !== name; }); };
-  const refresh = async () => { snapshot = await loadCoalPowerSnapshot(currentId, cityId); snapshotAt = Date.now(); const balance = Number(snapshot?.playerBalance); if (Number.isFinite(balance)) window.dispatchEvent(new CustomEvent('mn:player-balance-changed', { detail: { balance, source: 'coal_power' } })); render(); };
+  const refresh = async () => { const requestedId = currentId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadCoalPowerSnapshot(requestedId, cityId); if (requestedId !== currentId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot; snapshotAt = Date.now(); const balance = Number(snapshot?.playerBalance); if (Number.isFinite(balance)) window.dispatchEvent(new CustomEvent('mn:player-balance-changed', { detail: { balance, source: 'coal_power' } })); render(); };
   const run = async (task, success = '') => { if (busy) return; busy = true; modal.classList.add('is-busy'); try { await task(); await refresh(); if (success) notify(success, 'success'); } catch (error) { notify(getCoalPowerError(error), 'error'); } finally { busy = false; modal.classList.remove('is-busy'); } };
 
   function liveValues() {
@@ -87,6 +89,8 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
     q('[data-coal-power-core-label]').textContent = generating ? 'Идёт выработка электроэнергии' : energy >= capacity ? 'Требуется разгрузка накопителя' : coal < 20 ? 'Загрузите минимум 20 угля' : 'Ожидает запуска';
     q('[data-coal-power-note]').textContent = generating ? 'УЭС вырабатывает 1,5 кВт·ч/сек. и расходует 3 единицы угля в секунду.' : 'Для запуска нужны все три узла инфраструктуры и минимум 20 единиц обыкновенного угля.';
     q('[data-coal-power-buy]').hidden = Boolean(plant.ownerId); q('[data-coal-power-owned]').hidden = !plant.ownerId;
+    q('[data-coal-power-tab="infrastructure"]').textContent = plant.ownerId ? 'Инфраструктура' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(plant.ownerId));
     if(!plant.ownerId)void renderStatePurchaseBenefit(modal,{basePrice:20000000,priceSelector:'[data-coal-power-buy] strong'});
     q('[data-coal-power-owner]').textContent = plant.ownerName || 'Государство'; q('[data-coal-power-public-id]').textContent = propertyNo(currentId,'business');
     q('[data-coal-power-player-coal]').textContent = Number(state.playerCoalQuantity || 0).toLocaleString('ru-RU');
@@ -139,7 +143,7 @@ export function enableCoalPowerFeature({ root, cityId } = {}) {
   q('[data-coal-power-discard]').onclick = () => { if (window.confirm('Полностью утилизировать накопленную электроэнергию УЭС?')) run(() => discardCoalPowerEnergy(currentId, cityId), 'Накопленная энергия утилизирована.'); };
   const coalPowerEnd = q('[data-coal-power-end]'); if (coalPowerEnd) { coalPowerEnd.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10); coalPowerEnd.value = defaultEndDate(); }
   q('[data-coal-power-contract-create]').onclick = () => run(() => createCoalPowerContract(currentId, cityId, { targetId:enteredNumber('business',q('[data-coal-power-target]').value), unitPrice: Number(q('[data-coal-power-price]').value), contractAmount: Number(q('[data-coal-power-amount]').value), endDate: q('[data-coal-power-end]').value }), 'Договор сохранён.');
-  const onAction = (event) => { const object = event.detail?.object; const rawType = String(object?.type || ''); const objectType = rawType === 'marker' ? String(object?.payload?.jobType || object?.payload?.type || rawType) : String(rawType || object?.payload?.jobType || object?.payload?.type || ''); if (objectType !== 'coal_power_plant') return; currentId = plantIdOf(object); if (!currentId) return; modal.hidden = false; setTab('station'); startLive(); refresh().catch((error) => notify(getCoalPowerError(error), 'error')); };
+  const onAction = (event) => { const object = event.detail?.object; const rawType = String(object?.type || ''); const objectType = rawType === 'marker' ? String(object?.payload?.jobType || object?.payload?.type || rawType) : String(rawType || object?.payload?.jobType || object?.payload?.type || ''); if (busy || objectType !== 'coal_power_plant') return; currentId = plantIdOf(object); if (!currentId) return; snapshot = null; modal.hidden = false; initialTabs.begin(); startLive(); refresh().catch((error) => notify(getCoalPowerError(error), 'error')); };
   window.addEventListener('mn:coal-power-object-action', onAction);
   return () => { stopLive(); window.removeEventListener('keydown', onKey); window.removeEventListener('mn:coal-power-object-action', onAction); modal.remove(); };
 }
