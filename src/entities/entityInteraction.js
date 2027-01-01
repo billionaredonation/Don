@@ -6,7 +6,6 @@ import {
   createMapObjectsLayer,
   renderMapObjects,
   clearMapObjectsLayer,
-  getMapObjectIdFromEvent,
   findMapObjectElement,
 } from '../mapObjects/mapObjectsRenderer.js';
 
@@ -16,12 +15,12 @@ import {
   getEntityPrimaryActionLabel,
 } from './entityActions.js';
 
-const INTERACTION_RADIUS_PX = 108;
-const MOBILE_INTERACTION_RADIUS_PX = 150;
-const DIRECT_TAP_RADIUS_PX = 174;
+const INTERACTION_RADIUS_PX = 44;
+const MOBILE_INTERACTION_RADIUS_PX = 48;
+const DIRECT_TAP_RADIUS_PX = 56;
 const WORK_OBJECT_INTERACTION_RADIUS_PX = 26;
 const MOBILE_WORK_OBJECT_INTERACTION_RADIUS_PX = 30;
-const HOUSE_TAP_TARGET_RADIUS_PX = 52;
+const HOUSE_TAP_TARGET_RADIUS_PX = 24;
 const INTERACTION_HINT_VISIBLE_MS = 2200;
 
 function isBankMapObject(object) {
@@ -71,7 +70,7 @@ function dispatchMapObjectAction(object) {
   dispatchEntityAction(object);
 }
 const MAP_OBJECTS_SNAPSHOT_INTERVAL_MS = isMobileGameplayDevice() ? 75000 : 8500;
-const INTERACTION_SCAN_INTERVAL_MS = isMobileGameplayDevice() ? 170 : 150;
+const INTERACTION_SCAN_INTERVAL_MS = isMobileGameplayDevice() ? 250 : 220;
 const FARM_PLANT_OBJECT_TYPES = new Set([
   'farm_wheat_plant',
   'farm_apple_plant',
@@ -453,40 +452,30 @@ function getGameplayRoot(root) {
   );
 }
 
-function getElementCenter(element) {
-  if (!element) return null;
-
-  const rect = element.getBoundingClientRect();
-
-  if (!rect.width && !rect.height) return null;
-
+// Read the projection once per scan/tap. Forced landscape rotates the map by 90°.
+function getInteractionProjection(viewport) {
+  const rect = viewport?.getBoundingClientRect?.();
+  if (!rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+  const rotated = document.documentElement?.classList?.contains('mn-force-rotate-landscape') ||
+    document.body?.classList?.contains('mn-force-rotate-landscape');
   return {
-    x: rect.left + rect.width / 2,
-    y: rect.top + rect.height / 2,
+    rect, rotated,
+    width: rotated ? rect.height : rect.width,
+    height: rotated ? rect.width : rect.height,
   };
 }
 
-function getObjectCenterFromPercent(object, viewport) {
-  if (!object || !viewport) return null;
-
-  const rect = viewport.getBoundingClientRect();
-
-  if (!rect.width || !rect.height) return null;
-
-  const objectX = Number(object.x || 50);
-  const objectY = Number(object.y || 50);
-
-  return {
-    x: rect.left + (objectX / 100) * rect.width,
-    y: rect.top + (objectY / 100) * rect.height,
-  };
+function getMapPoint(point, projection) {
+  const { rect, rotated } = projection;
+  return rotated
+    ? { x: (point.y - rect.top) / rect.height * 100, y: (rect.right - point.x) / rect.width * 100 }
+    : { x: (point.x - rect.left) / rect.width * 100, y: (point.y - rect.top) / rect.height * 100 };
 }
 
-function getObjectScreenCenter(object, objectElement, viewport) {
-  return (
-    getElementCenter(objectElement) ||
-    getObjectCenterFromPercent(object, viewport)
-  );
+function getProjectedDistance(a, b, projection) {
+  const dx = (Number(a?.x) - Number(b?.x)) * projection.width / 100;
+  const dy = (Number(a?.y) - Number(b?.y)) * projection.height / 100;
+  return Number.isFinite(dx) && Number.isFinite(dy) ? Math.hypot(dx, dy) : Infinity;
 }
 
 function getJobObjectSizePercent(object) {
@@ -505,52 +494,13 @@ function getJobObjectSizePercent(object) {
   return { width, height };
 }
 
-function getObjectDistancePx({
-  object,
-  objectElement,
-  playerMarker,
-  playerPosition,
-  viewport,
-}) {
-  /*
-    Быстрый путь для игры: объект и игрок уже имеют координаты в процентах карты.
-    Не дёргаем getBoundingClientRect() у каждого домика каждый тик — на iPhone/Android
-    это даёт микрофризы при движении.
-  */
-  if (object && playerPosition && viewport) {
-    const rect = viewport.getBoundingClientRect();
-
-    if (rect.width > 0 && rect.height > 0) {
-      const objectX = Number(object.x || 50);
-      const objectY = Number(object.y || 50);
-      const playerX = Number(playerPosition.x || 50);
-      const playerY = Number(playerPosition.y || 50);
-
-      const jobSize = getJobObjectSizePercent(object);
-      if (jobSize) {
-        const dxPercent = Math.max(0, Math.abs(playerX - objectX) - jobSize.width / 2);
-        const dyPercent = Math.max(0, Math.abs(playerY - objectY) - jobSize.height / 2);
-        return Math.hypot((dxPercent / 100) * rect.width, (dyPercent / 100) * rect.height);
-      }
-
-      const dx = ((objectX - playerX) / 100) * rect.width;
-      const dy = ((objectY - playerY) / 100) * rect.height;
-
-      return Math.hypot(dx, dy);
-    }
-  }
-
-  const playerCenter = getElementCenter(playerMarker);
-  const objectCenter = getObjectScreenCenter(object, objectElement, viewport);
-
-  if (playerCenter && objectCenter) {
-    return Math.hypot(
-      objectCenter.x - playerCenter.x,
-      objectCenter.y - playerCenter.y
-    );
-  }
-
-  return Number.POSITIVE_INFINITY;
+function getObjectDistancePx(object, position, projection) {
+  if (!object || !projection) return Infinity;
+  const jobSize = getJobObjectSizePercent(object);
+  if (!jobSize) return getProjectedDistance(object, position, projection);
+  const dx = Math.max(0, Math.abs(Number(object.x) - position.x) - jobSize.width / 2);
+  const dy = Math.max(0, Math.abs(Number(object.y) - position.y) - jobSize.height / 2);
+  return Math.hypot(dx * projection.width / 100, dy * projection.height / 100);
 }
 
 function getPercentDistance(a, b) {
@@ -575,8 +525,8 @@ function getPercentDistance(a, b) {
 
 function getCurrentPlayerPercent(playerPosition) {
   return {
-    x: Number(playerPosition?.x || 50),
-    y: Number(playerPosition?.y || 50),
+    x: Number(playerPosition?.x ?? 50),
+    y: Number(playerPosition?.y ?? 50),
   };
 }
 
@@ -1598,17 +1548,29 @@ export function enableEntityInteraction({
   }
 
   function getDistanceToObject(object) {
-    if (!object) return Number.POSITIVE_INFINITY;
+    return getObjectDistancePx(object, getCurrentPlayerPercent(playerPosition), getInteractionProjection(viewport));
+  }
 
-    const objectElement = findMapObjectElement(layer, object.id);
-
-    return getObjectDistancePx({
-      object,
-      objectElement,
-      playerMarker,
-      playerPosition,
-      viewport,
-    });
+  // Only visit spatial cells intersecting the small screen-space search box.
+  // Never query individual DOM nodes or sweep the complete city snapshot.
+  function getInteractionCandidates(position, radius, projection) {
+    if (!projection || !Number.isFinite(position.x) || !Number.isFinite(position.y)) return [];
+    const rx = radius * 100 / projection.width;
+    const ry = radius * 100 / projection.height;
+    const minX = getGridCell(Math.max(0, position.x - rx));
+    const maxX = getGridCell(Math.min(100, position.x + rx));
+    const minY = getGridCell(Math.max(0, position.y - ry));
+    const maxY = getGridCell(Math.min(100, position.y + ry));
+    const candidates = [];
+    for (let x = minX; x <= maxX; x++) for (let y = minY; y <= maxY; y++) {
+      const bucket = objectGrid.get(getGridKey(x, y));
+      if (!bucket) continue;
+      for (const object of bucket) {
+        if (Math.abs(Number(object.x) - position.x) <= rx &&
+            Math.abs(Number(object.y) - position.y) <= ry) candidates.push(object);
+      }
+    }
+    return candidates;
   }
 
   function getInteractionRadius() {
@@ -1648,66 +1610,18 @@ export function enableEntityInteraction({
     let nearestMineNodeDistance = Number.POSITIVE_INFINITY;
     let nearestLumberTree = null;
     let nearestLumberTreeDistance = Number.POSITIVE_INFINITY;
-    const radius = getInteractionRadius();
+    const radius = Math.max(getInteractionRadius(), WORK_OBJECT_INTERACTION_RADIUS_PX, MOBILE_WORK_OBJECT_INTERACTION_RADIUS_PX);
     const position = getCurrentPlayerPercent(playerPosition);
-    const rect = viewport?.getBoundingClientRect?.();
-    const width = Number(rect?.width);
-    const height = Number(rect?.height);
-
-    /*
-      Взаимодействие не должно зависеть от того, попал ли дом прямо сейчас в DOM-window.
-      Поэтому E/У на ПК и ближайший дом на мобилке ищутся по spatial-grid, а не только
-      по renderedObjects. Так можно агрессивно оптимизировать прорисовку и не ломать логику.
-    */
-    const percentRadius = width > 0 && height > 0
-      ? Math.max((radius / width) * 100, (radius / height) * 100) + OBJECT_GRID_CELL_PERCENT
-      : getRenderRadiusPercent();
-
-    const candidates = getObjectsAroundPosition(position, percentRadius);
-    const candidateIds = new Set(candidates.map((object) => String(object?.id || '')));
-
-    // Large farm fields are interaction areas, not point markers. A player can be
-    // inside the field while its center is outside the normal spatial search radius.
-    mapObjects.forEach((object) => {
-      const type = String(object?.type || object?.payload?.jobType || '');
-      if (type !== 'farm_field') return;
-      if (candidateIds.has(String(object?.id || ''))) return;
-      const size = getJobObjectSizePercent(object);
-      if (!size) return;
-      const dx = Math.max(0, Math.abs(position.x - Number(object.x || 50)) - size.width / 2);
-      const dy = Math.max(0, Math.abs(position.y - Number(object.y || 50)) - size.height / 2);
-      const edgeDistancePx = width > 0 && height > 0
-        ? Math.hypot((dx / 100) * width, (dy / 100) * height)
-        : Number.POSITIVE_INFINITY;
-      if (edgeDistancePx <= radius) candidates.push(object);
-    });
+    const projection = getInteractionProjection(viewport);
+    if (!projection) return null;
+    const candidates = getInteractionCandidates(position, radius, projection);
 
     candidates.forEach((object) => {
-      if (!object) return;
       const candidateType = String(object?.type || object?.payload?.jobType || '');
+      // Fields were already excluded from nearest-object selection. Do not scan
+      // the entire city for fields only to discard them again.
       if (candidateType === 'farm_field') return;
-
-      let distance = Number.POSITIVE_INFINITY;
-
-      if (width > 0 && height > 0) {
-        const objectX = Number(object.x || 50);
-        const objectY = Number(object.y || 50);
-        const jobSize = getJobObjectSizePercent(object);
-
-        if (jobSize) {
-          const dx = Math.max(0, Math.abs(position.x - objectX) - jobSize.width / 2);
-          const dy = Math.max(0, Math.abs(position.y - objectY) - jobSize.height / 2);
-          distance = Math.hypot((dx / 100) * width, (dy / 100) * height);
-        } else {
-          distance = Math.hypot(
-            ((objectX - position.x) / 100) * width,
-            ((objectY - position.y) / 100) * height
-          );
-        }
-      } else {
-        distance = getDistanceToObject(object);
-      }
-
+      const distance = getProjectedDistance(object, position, projection);
       const candidateRadius = getObjectInteractionRadius(object);
       if (distance > candidateRadius) return;
       if (questNpc(object) && distance<=WORK_OBJECT_INTERACTION_RADIUS_PX && distance<guideDistance) {
@@ -1746,39 +1660,36 @@ export function enableEntityInteraction({
 
   function getNearestObjectToPoint(point, radius = HOUSE_TAP_TARGET_RADIUS_PX) {
     if (!point) return null;
-
+    const projection = getInteractionProjection(viewport);
+    if (!projection) return null;
+    const tap = getMapPoint(point, projection);
+    const position = getCurrentPlayerPercent(playerPosition);
     let bestObject = null;
-    let bestDistance = Number.POSITIVE_INFINITY;
-
-    // Canvas can show an object before the virtual DOM window catches up after
-    // movement. A tap must therefore search the complete city snapshot, not
-    // only the currently mounted DOM buttons.
-    mapObjects.forEach((object) => {
-      if (!object) return;
-
-      const element = findMapObjectElement(layer, object.id);
-      const center = getObjectScreenCenter(object, element, viewport);
-
-      if (!center) return;
-
-      const distance = Math.hypot(
-        center.x - point.x,
-        center.y - point.y
-      );
-
-      if (distance <= radius && distance < bestDistance) {
+    let bestDistance = radius;
+    for (const object of getInteractionCandidates(tap, radius, projection)) {
+      if (isWorkObject(object)) continue;
+      // Do not let an out-of-range icon mask an eligible nearby target.
+      if (getObjectDistancePx(object, position, projection) >
+          getObjectInteractionRadius(object, { directTap: true })) continue;
+      const distance = getProjectedDistance(object, tap, projection);
+      if (distance <= bestDistance) {
         bestObject = object;
         bestDistance = distance;
       }
-    });
-
+    }
     return bestObject;
+  }
+
+  // Highlight only existing nodes; never perform a full DOM search for a POI.
+  function getMountedObject(id) {
+    const element = layer.__mnObjectElements?.get(String(id));
+    return element?.isConnected ? element : null;
   }
 
   function clearNearestVisual() {
     if (!nearestObjectId) return;
 
-    findMapObjectElement(layer, nearestObjectId)?.classList.remove('map-object-nearby');
+    getMountedObject(nearestObjectId)?.classList.remove('map-object-nearby');
     setMapPoiNearby(overviewLayer.__mnOverviewElements?.get(nearestObjectId), false);
     nearestObjectId = null;
   }
@@ -1793,7 +1704,7 @@ export function enableEntityInteraction({
     nearestObjectId = nextId;
 
     if (nearestObjectId) {
-      findMapObjectElement(layer, nearestObjectId)?.classList.add('map-object-nearby');
+      getMountedObject(nearestObjectId)?.classList.add('map-object-nearby');
       setMapPoiNearby(overviewLayer.__mnOverviewElements?.get(nearestObjectId), true);
     }
   }
@@ -1802,8 +1713,10 @@ export function enableEntityInteraction({
     clearTimeout(hintHideTimer);
     hintHideTimer = null;
 
-    hint.hidden = true;
-    hint.classList.remove('is-visible');
+    if (!hint.hidden || hint.classList.contains('is-visible')) {
+      hint.hidden = true;
+      hint.classList.remove('is-visible');
+    }
     delete hint.dataset.farmPlantAction;
     delete hint.dataset.farmTimerActive;
     delete hint.dataset.farmTimerUrgent;
@@ -1825,10 +1738,10 @@ export function enableEntityInteraction({
     const textEl = hint.querySelector('[data-interaction-hint-text]');
     const timerEl = hint.querySelector('[data-interaction-hint-timer]');
 
-    if (textEl) textEl.textContent = content.text;
+    if (textEl && textEl.textContent !== content.text) textEl.textContent = content.text;
     if (timerEl) {
-      timerEl.textContent = content.timer;
-      timerEl.hidden = !content.timer;
+      if (timerEl.textContent !== content.timer) timerEl.textContent = content.timer;
+      if (timerEl.hidden !== !content.timer) timerEl.hidden = !content.timer;
     }
 
     if (content.timer) hint.dataset.farmTimerActive = 'true';
@@ -1844,10 +1757,10 @@ export function enableEntityInteraction({
     const textEl = hint.querySelector('[data-interaction-hint-text]');
     const timerEl = hint.querySelector('[data-interaction-hint-timer]');
 
-    if (textEl) textEl.textContent = content.text;
+    if (textEl && textEl.textContent !== content.text) textEl.textContent = content.text;
     if (timerEl) {
-      timerEl.textContent = content.timer;
-      timerEl.hidden = !content.timer;
+      if (timerEl.textContent !== content.timer) timerEl.textContent = content.timer;
+      if (timerEl.hidden !== !content.timer) timerEl.hidden = !content.timer;
     }
 
     if (content.timer) hint.dataset.farmTimerActive = 'true';
@@ -1862,10 +1775,10 @@ export function enableEntityInteraction({
     const content = getLumberTreeHintState(object);
     const textEl = hint.querySelector('[data-interaction-hint-text]');
     const timerEl = hint.querySelector('[data-interaction-hint-timer]');
-    if (textEl) textEl.textContent = content.text;
+    if (textEl && textEl.textContent !== content.text) textEl.textContent = content.text;
     if (timerEl) {
-      timerEl.textContent = content.timer;
-      timerEl.hidden = !content.timer;
+      if (timerEl.textContent !== content.timer) timerEl.textContent = content.timer;
+      if (timerEl.hidden !== !content.timer) timerEl.hidden = !content.timer;
     }
     if (content.timer) hint.dataset.farmTimerActive = 'true';
     else delete hint.dataset.farmTimerActive;
@@ -1890,8 +1803,9 @@ export function enableEntityInteraction({
       return;
     }
 
-    hintCandidateSeenCount += 1;
+    hintCandidateSeenCount = Math.min(2, hintCandidateSeenCount + 1);
     if (hintCandidateSeenCount < 2) return;
+    setNearestVisual(object);
 
     const objectType = String(object?.type || object?.payload?.jobType || '');
     const farmPlant = isFarmPlantType(objectType);
@@ -2045,27 +1959,14 @@ export function enableEntityInteraction({
       pauseObjectLayerForMovement();
       pendingRenderAfterMovement = true;
 
-      // Spatial lookup is cheap and does not rebuild DOM. Keep it active while
-      // moving so the readiness hint appears as soon as the player enters the
-      // interaction radius instead of waiting for the render/network pause.
-      if (panel?.isOpen?.()) {
-        hideInteractionHint();
-      } else {
-        const nearestWhileMoving = getNearestInteractableObject();
-
-        // Keep .map-object-nearby synced while moving too. Without this, the
-        // green water-icon highlight could appear only after stopping or remain
-        // visible after the player had already walked away.
-        setNearestVisual(nearestWhileMoving);
-
-        if (nearestWhileMoving) {
-          showInteractionHintOnce(nearestWhileMoving);
-        } else {
-          hideInteractionHint({ reset: true });
-        }
+      // Passing POIs is not an interaction request. During motion do not scan,
+      // switch highlights, rebuild hints or promote nearby POI animations.
+      // Explicit taps/E remain independent and validate range on demand.
+      if (nearestObjectId || hintCandidateObjectId || lastHintObjectId || !hint.hidden) {
+        clearNearestVisual();
+        hideInteractionHint({ reset: true });
       }
-
-      scheduleInteractionHintUpdate(isMobileGameplayDevice() ? 170 : 150);
+      scheduleInteractionHintUpdate(INTERACTION_SCAN_INTERVAL_MS);
       return;
     }
 
@@ -2084,22 +1985,26 @@ export function enableEntityInteraction({
       renderNearbyMapObjects(false);
     }
 
-    if (panel?.isOpen?.()) {
-      hideInteractionHint();
+    if (panel?.isOpen?.() || document.hidden || window.__MN_PLAYER_CONTROLS_LOCKED__ === true) {
+      clearNearestVisual();
+      if (hintCandidateObjectId || lastHintObjectId || !hint.hidden) hideInteractionHint({ reset: true });
       scheduleInteractionHintUpdate();
       return;
     }
 
     const nearest = getNearestInteractableObject();
 
-    setNearestVisual(nearest);
-
     if (!nearest) {
-      hideInteractionHint({ reset: true });
+      clearNearestVisual();
+      if (hintCandidateObjectId || lastHintObjectId || !hint.hidden) hideInteractionHint({ reset: true });
       scheduleInteractionHintUpdate();
       return;
     }
 
+    if (nearestObjectId && nearestObjectId !== String(nearest.id)) {
+      clearNearestVisual();
+      hideInteractionHint({ reset: true });
+    }
     showInteractionHintOnce(nearest);
     scheduleInteractionHintUpdate();
   }
@@ -2163,36 +2068,12 @@ export function enableEntityInteraction({
     return opened;
   }
 
-  function onObjectClick(event) {
-    if (window.__MN_INTERIOR_ACTIVE__ === true) return;
-    if (panel?.isOpen?.()) return;
-    if (panel?.isDirectInputBlocked?.()) return;
-
-    const clickedObjectId = getMapObjectIdFromEvent(event);
-    if (!clickedObjectId) return;
-
-    const object = getObjectById(clickedObjectId);
-    if (!object) return;
-
-    // На ПК дом открывается только через E/У, не кликом по карте.
-    // Это убирает случайное постоянное появление нижнего prompt.
-    if (!isMobilePointerEvent(event)) return;
-
-    // Работы на телефоне запускаются только большой подсказкой. Иконка остаётся
-    // чисто визуальной и больше не требует точного попадания пальцем.
-    if (isWorkObject(object)) return;
-
-    event.preventDefault();
-    event.stopPropagation();
-
-    openObjectFromDirectInput(object);
-  }
-
   function onInteractionHintClick(event) {
     if (!isMobileGameplayDevice() || hint.hidden || window.__MN_PLAYER_CONTROLS_LOCKED__ === true) return;
 
-    const object = getNearestInteractableObject();
+    const object = objectById.get(lastHintObjectId);
     if (!object || (!isWorkObject(object) && !questNpc(object))) return;
+    if (!isObjectInInteractionRange(object)) return;
 
     event.preventDefault();
     event.stopPropagation();
@@ -2459,8 +2340,6 @@ export function enableEntityInteraction({
     ));
   }
 
-  layer.addEventListener('click', onObjectClick, true);
-  layer.addEventListener('pointerdown', onObjectClick, true);
   hint.addEventListener('click', onInteractionHintClick);
 
   /*
@@ -2471,9 +2350,8 @@ export function enableEntityInteraction({
     касание; фильтр внутри onViewportPointer по-прежнему отсекает HUD/джойстик/
     модалки и админку.
   */
-  root.addEventListener('pointerdown', onViewportPointer, true);
-  root.addEventListener('touchstart', onViewportPointer, true);
-  root.addEventListener('click', onViewportPointer, true);
+  const mapTapEvent = typeof window.PointerEvent === 'function' ? 'pointerdown' : 'touchstart';
+  root.addEventListener(mapTapEvent, onViewportPointer, { capture: true, passive: false });
 
   window.addEventListener('keydown', onKeyDown, true);
 
@@ -2502,13 +2380,9 @@ export function enableEntityInteraction({
     clearTimeout(hintHideTimer);
     clearTimeout(interactionTimer);
 
-    layer.removeEventListener('click', onObjectClick, true);
-    layer.removeEventListener('pointerdown', onObjectClick, true);
     hint.removeEventListener('click', onInteractionHintClick);
 
-    root.removeEventListener('pointerdown', onViewportPointer, true);
-    root.removeEventListener('touchstart', onViewportPointer, true);
-    root.removeEventListener('click', onViewportPointer, true);
+    root.removeEventListener(mapTapEvent, onViewportPointer, true);
 
     window.removeEventListener('keydown', onKeyDown, true);
 
