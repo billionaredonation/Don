@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import './factory.css';
 import {invokeLumberAction} from '../lumber/lumberApi.js';
@@ -206,6 +207,7 @@ function contractsMarkup(contracts = [], actorId = '') {
 export function enableFactoryFeature({ root, cityId }) {
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-factory-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-factory-tab]', name => tab(name), 'management', 'production');
   let currentId = '', currentPublicId = '—', currentLegal = getBusinessLegalPayload({ legalForm:'tov' }), snapshot = null, procurement = null, timer = 0, busy = false;
   const q = (s) => modal.querySelector(s);
   let gov=null;
@@ -262,6 +264,8 @@ export function enableFactoryFeature({ root, cityId }) {
     q('[data-factory-state]').textContent = business.ownerName ? (batch ? 'Линия работает' : 'Линия свободна') : 'Государственный';
     q('[data-factory-role]').textContent = s.canProduce && !s.isOwner ? 'Рабочий' : s.roleLabel || 'Посетитель'; q('[data-factory-cash]').textContent = s.canManage ? formatFactoryMoney(business.cash) : 'Скрыто';
     q('[data-factory-buy]').hidden = Boolean(business.ownerId); q('[data-factory-owned]').hidden = !business.ownerId;
+    q('[data-factory-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
     q('[data-factory-owner]').textContent = business.ownerName || 'Государство'; q('[data-factory-legal-view]').textContent = business.legalForm || '—';
     q('[data-factory-public-id]').textContent = currentPublicId;
     q('[data-factory-purchase-legal]').textContent = `${currentLegal.legalFormLabel} · ${currentLegal.taxGroupLabel}`;
@@ -373,7 +377,7 @@ export function enableFactoryFeature({ root, cityId }) {
     });
   };
   qa('[data-factory-procurement-item-save]').forEach((button) => { button.onclick = () => saveProcurementItem(button.dataset.factoryProcurementItemSave); });
-  const onAction = (event) => { const object = event.detail?.object; if (objectType(object) !== 'fruit_factory') return; currentId = objectId(object); currentPublicId = getPublicBusinessId(object); currentLegal = getBusinessLegalPayload({ legalForm:'tov', ...(object?.payload || {}) }); clearBusinessUtilityGate(modal); modal.hidden = false; tab('production'); run(async () => { snapshot = await loadFactorySnapshot(currentId, cityId); render(); }); };
+  const onAction = (event) => { const object = event.detail?.object; if (busy || objectType(object) !== 'fruit_factory') return; currentId = objectId(object); currentPublicId = getPublicBusinessId(object); currentLegal = getBusinessLegalPayload({ legalForm:'tov', ...(object?.payload || {}) }); clearBusinessUtilityGate(modal); snapshot = null; gov = null; procurement = null; clearTimeout(timer); modal.hidden = false; initialTabs.begin(); run(async () => { snapshot = await loadFactorySnapshot(currentId, cityId); render(); }); };
   window.addEventListener('mn:factory-object-action', onAction);
   return () => { clearTimeout(timer); window.removeEventListener('mn:factory-object-action', onAction); modal.remove(); };
 }
