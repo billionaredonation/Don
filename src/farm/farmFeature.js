@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { renderBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import { loadFarmUtilities } from './farmUtilities.js';
 import { supabase } from '../supabaseClient.js';
@@ -365,6 +366,7 @@ export function enableFarmFeature({ root, cityId } = {}) {
   const status = modal?.querySelector('[data-farm-status]');
   const tabButtons = [...(modal?.querySelectorAll('[data-farm-tab]') || [])];
   const tabPages = [...(modal?.querySelectorAll('[data-farm-page]') || [])];
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-farm-tab]', name => setTab(name, { refresh: false }), 'business', 'tools');
 
   let destroyed = false;
   let busy = false;
@@ -508,8 +510,8 @@ export function enableFarmFeature({ root, cityId } = {}) {
       businessTab.hidden = owned && !canManage;
       const label = businessTab.querySelector('b');
       const hint = businessTab.querySelector('small');
-      if (label) label.textContent = canManage ? 'Управление' : 'Предприятие';
-      if (hint) hint.textContent = canManage ? 'Финансы и склад' : 'Покупка бизнеса';
+      if (label) label.textContent = !owned ? 'Покупка' : canManage ? 'Управление' : 'Предприятие';
+      if (hint) hint.textContent = !owned ? 'Покупка бизнеса' : canManage ? 'Финансы и склад' : 'Предприятие';
     }
     modal.querySelectorAll('[data-farm-private]').forEach((element) => { element.hidden = !canManage; });
     modal.querySelectorAll('[data-farm-owner-income-note], [data-farm-owner-income-kpi]').forEach((element) => {
@@ -607,14 +609,14 @@ export function enableFarmFeature({ root, cityId } = {}) {
 
   async function refreshBusiness({ silent = true, force = false } = {}) {
     if (!activeBuyerObjectId) return null;
-    if (businessRefreshPromise) {
+    const requestedId = activeBuyerObjectId;
+    while (businessRefreshPromise) {
       if (!force) return businessRefreshPromise;
       // A request started before a sale can contain the old warehouse values.
       // Wait for it to finish and then request a genuinely fresh snapshot.
       await businessRefreshPromise;
-      if (!activeBuyerObjectId) return null;
+      if (requestedId !== activeBuyerObjectId) return null;
     }
-    const requestedId = activeBuyerObjectId;
     businessRefreshPromise = (async () => {
       try {
         const result = await loadFarmBusinessSnapshot({ businessId: requestedId, cityId });
@@ -978,10 +980,12 @@ export function enableFarmFeature({ root, cityId } = {}) {
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('mn-farm-modal-open');
-    setTab('tools');
+    const opening = initialTabs.begin();
     void refreshInventory({ silent: false });
     void refreshMarket({ silent: true });
-    void refreshBusiness({ silent: false });
+    void refreshBusiness({ silent: false, force: true }).then(business => {
+      if (business) initialTabs.resolve(Boolean(business.owned), opening);
+    });
   }
 
   function closeModal() {
@@ -995,7 +999,7 @@ export function enableFarmFeature({ root, cityId } = {}) {
     setStatus('');
   }
 
-  function setTab(tab) {
+  function setTab(tab, { refresh = true } = {}) {
     if (modal) modal.dataset.activeTab = String(tab || 'tools');
     tabButtons.forEach((button) => {
       const active = button.dataset.farmTab === tab;
@@ -1007,8 +1011,8 @@ export function enableFarmFeature({ root, cityId } = {}) {
       page.hidden = !active;
       if (active) page.scrollTop = 0;
     });
-    if (tab === 'sell') void refreshMarket({ silent: true });
-    if (tab === 'business') void refreshBusiness({ silent: true });
+    if (refresh && tab === 'sell') void refreshMarket({ silent: true });
+    if (refresh && tab === 'business') void refreshBusiness({ silent: true });
   }
 
   function usesForcedMobileRotation() {
