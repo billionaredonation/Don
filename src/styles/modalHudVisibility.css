@@ -10,6 +10,12 @@ html:root body.mn-modal-hud-hidden.mn-modal-hud-hidden.mn-modal-hud-hidden :is(
   .mn-auto-speedometer, .mn-production-shortcuts, .mn-procurement-toggle,
   .mn-balance-diagnostics-launch
 ) { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+/* The temporary city launcher belongs to map gameplay, not to modal forms. */
+html:root body.mn-modal-hud-hidden .mn-travel-launch {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
 .mn-modal-money {
   position: fixed !important; inset: auto !important;
   top: max(12px, env(safe-area-inset-top)) !important;
