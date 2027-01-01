@@ -1,0 +1,18 @@
+.mn-metal-guide { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:transparent; color:#fff5e3; overflow:hidden; z-index:2147483646; font-family:inherit; }
+.mn-metal-guide::backdrop { background:transparent; }
+.mn-metal-guide-shade { position:absolute; background:rgba(5,5,7,.58); pointer-events:none; }
+.mn-metal-guide-hole { position:absolute; border:2px solid #ffc366; box-shadow:0 0 0 3px #ffc36628,0 0 18px #ffbc5366; border-radius:12px; box-sizing:border-box; pointer-events:none; }
+.mn-metal-guide-hole[hidden] { display:none!important; }
+.mn-metal-guide-card { position:absolute; width:min(390px,calc(100% - 16px)); max-height:calc(100% - 16px); overflow:auto; box-sizing:border-box; padding:20px; border:1px solid #f3b55777; border-radius:19px; background:linear-gradient(150deg,#2c1f11,#101015 68%); box-shadow:0 15px 55px #000b; }
+.mn-metal-guide-meta { display:flex; justify-content:space-between; gap:10px; align-items:center; font-size:10px; font-weight:800; letter-spacing:.08em; color:#ffc366; }
+.mn-metal-guide-track { height:4px; background:#ffffff18; border-radius:999px; overflow:hidden; margin:11px 0 15px; }
+.mn-metal-guide-track i { display:block; height:100%; background:#ffc366; border-radius:999px; transition:width .18s ease; }
+.mn-metal-guide-card h2 { margin:0 0 10px; font-size:21px; line-height:1.2; }
+.mn-metal-guide-card p { margin:0 0 18px; font-size:14px; line-height:1.5; color:#e4d8c6; }
+.mn-metal-guide-card footer { display:flex; gap:7px; justify-content:flex-end; flex-wrap:wrap; }
+.mn-metal-guide-card button,.mn-metallurgy-owner-guide { min-height:40px; padding:0 12px; border:1px solid #ffffff25; background:#ffffff0b; color:inherit; border-radius:10px; font-weight:800; cursor:pointer; }
+.mn-metal-guide-card button[data-guide-next] { background:#ffc366; color:#22170b; border-color:#ffc366; }
+.mn-metal-guide-card button[data-guide-skip] { margin-right:auto; border-color:transparent; background:transparent; color:#baae9b; }
+.mn-metal-guide-card button:disabled { opacity:.35; cursor:default; }
+.mn-metallurgy-owner-guide { width:100%; margin:0 0 12px; color:#ffc366; border-color:#ffc36645; }
+@media(max-width:520px){.mn-metal-guide-card{padding:14px;max-height:53%;}.mn-metal-guide-card h2{font-size:18px}.mn-metal-guide-card p{font-size:13px;margin-bottom:12px}.mn-metal-guide-card button{min-height:37px;padding:0 9px;font-size:12px}}
