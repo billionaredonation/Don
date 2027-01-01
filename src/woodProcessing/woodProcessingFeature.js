@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { lumberOffersAction } from '../lumber/lumberOffersApi.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
@@ -48,6 +49,7 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-wood-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-wood-tab]', name => setTab(name), 'management', 'production');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -63,6 +65,8 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
     q('[data-wood-role]').textContent = snapshot?.isOwner ? 'Владелец' : snapshot?.canProduce ? 'Рабочий' : 'Посетитель';
     q('[data-wood-cash]').textContent = snapshot?.isOwner ? formatWoodMoney(business.cash) : 'Скрыто';
     q('[data-wood-buy]').hidden = Boolean(business.ownerId);
+    q('[data-wood-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
     q('[data-wood-owned]').hidden = !business.ownerId;
     q('[data-wood-owner]').textContent = business.ownerName || 'Государство';
     q('[data-wood-public-id]').textContent = currentPublicId;
@@ -87,7 +91,7 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
     if (!accept && !reject) return;
     run(async () => { await lumberOffersAction(accept ? 'accept' : 'reject', { offerId:accept || reject }); }, accept ? 'Предложение принято. Создана заявка на логистику.' : 'Предложение отклонено.');
   });
-  async function refresh() { snapshot = await loadWoodProcessingSnapshot(currentFactoryId, cityId); procurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:currentFactoryId, cityId, buyerType:'wood_processing' }) : null; render(); if (snapshot?.isOwner) { try { await refreshIncoming(); } catch (error) { toast(getWoodProcessingError(error), 'error'); } } }
+  async function refresh() { const requestedId = currentFactoryId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadWoodProcessingSnapshot(requestedId, cityId); if (requestedId !== currentFactoryId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot; const nextProcurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:currentFactoryId, cityId, buyerType:'wood_processing' }) : null; if (requestedId !== currentFactoryId || opening !== initialTabs.openingVersion()) return; procurement = nextProcurement; render(); if (snapshot?.isOwner) { try { await refreshIncoming(); } catch (error) { toast(getWoodProcessingError(error), 'error'); } } }
   async function run(task, success = '', errorFormatter = getWoodProcessingError) {
     if (busy) return;
     busy = true; modal.classList.add('is-busy'); render();
@@ -101,8 +105,8 @@ export function enableWoodProcessingFeature({ root, cityId } = {}) {
   }
   function onObjectAction(event) {
     const object = event.detail?.object;
-    if (objectType(object) !== WOOD_PROCESSING_CONFIG.type) return;
-    currentFactoryId = objectId(object); clearBusinessUtilityGate(modal); modal.hidden = false; setTab('production');
+    if (busy || objectType(object) !== WOOD_PROCESSING_CONFIG.type) return;
+    currentFactoryId = objectId(object); clearBusinessUtilityGate(modal); snapshot = null; modal.hidden = false; initialTabs.begin();
     currentPublicId = getPublicBusinessId(object);
     refresh().catch((error) => toast(getWoodProcessingError(error), 'error'));
   }
