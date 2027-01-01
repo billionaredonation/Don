@@ -1,3 +1,5 @@
+import { getMapPoiKey, getMapPoiState, createMapPoiIcon, releaseMapPoiTree } from './mapPoiIcons.js';
+
 const DEFAULT_HOUSE_COLORS = Object.freeze({
   free: Object.freeze({ main: '#35e985', dark: '#0f8f52', soft: '#93ffc4', roof: '#20d977' }),
   owned: Object.freeze({ main: '#ff4d5e', dark: '#8f1d2d', soft: '#ff9aaa', roof: '#ff3148' }),
@@ -345,6 +347,8 @@ function getObjectSignature(object) {
     String(payload.fieldCrop || payload.cropType || payload.farmCrop || ''),
     object?.selected === true ? 'selected' : 'idle',
     object?.icon || '',
+    getMapPoiKey(object, meta) || '',
+    getMapPoiState(object, getMapPoiKey(object, meta)),
   ].join('|');
 }
 
@@ -374,6 +378,7 @@ function applyObjectStyle(element, object, meta) {
   const jobWidth = clamp(toFiniteNumber(payload.renderWidth, meta.type === 'farm_field' ? 8 : 2.6), 0.8, 30);
   const jobHeight = clamp(toFiniteNumber(payload.renderHeight, meta.type === 'farm_field' ? 8 : 2.2), 0.8, 30);
   const customJobSize = meta.category === 'job' && ['farm_field', 'farm_station', 'mine_station', 'lumber_station', 'fruit_factory', 'metallurgy_factory', 'wood_processing_factory', 'tool_assembly_factory', 'textile_factory', 'hydro_power_plant', 'nuclear_power_plant', 'coal_power_plant', 'energy_substation', 'water_treatment_plant', 'car_factory', 'car_dealer', 'auto_service', 'ukrgaz_plant', 'oil_well', 'oil_refinery', 'fuel_station', 'power_transformer'].includes(meta.type);
+  element.classList.toggle('mn-poi-local-world', customJobSize);
 
   element.style.position = 'absolute';
   element.style.left = `${x}%`;
@@ -472,15 +477,33 @@ function createMarkerIcon(meta) {
   return icon;
 }
 
-function updateObjectIcon(element, meta) {
-  const nextIconKey = `${meta.category}:${meta.visualClass}:${meta.state}:${meta.icon}`;
+function updateObjectIcon(element, meta, object, overviewOwnsPoi = false) {
+  const poiKey = getMapPoiKey(object, meta);
+  const poiState = getMapPoiState(object, poiKey);
+  const nextIconKey = `${meta.category}:${meta.visualClass}:${meta.state}:${meta.icon}:${poiKey || ''}:${poiState}:${overviewOwnsPoi ? 'overview' : 'local'}`;
+
+  element.classList.toggle('mn-poi-local', Boolean(poiKey) && !overviewOwnsPoi);
 
   if (element.dataset.iconKey === nextIconKey && element.firstElementChild) {
     return;
   }
 
   element.dataset.iconKey = nextIconKey;
+  releaseMapPoiTree(element);
   element.textContent = '';
+  if (poiKey) {
+    if (overviewOwnsPoi) {
+      // The public overview owns the visible POI. This button keeps its exact
+      // existing hitbox, ID, state, title, action and accessibility semantics.
+      const placeholder = document.createElement('span');
+      placeholder.className = 'mn-poi-placeholder';
+      placeholder.setAttribute('aria-hidden', 'true');
+      element.appendChild(placeholder);
+    } else {
+      element.appendChild(createMapPoiIcon(poiKey, getObjectId(object), poiState));
+    }
+    return;
+  }
   element.appendChild(
     meta.category === 'house'
       ? createHouseIcon(meta)
@@ -497,12 +520,12 @@ function createObjectElement(object, state = null) {
   element.tabIndex = -1;
   element.hidden = false;
 
-  updateObjectElement(element, object);
+  updateObjectElement(element, object, state?.layer?.dataset?.mnPoiOverview === 'true');
 
   return element;
 }
 
-function updateObjectElement(element, object) {
+function updateObjectElement(element, object, overviewOwnsPoi = false) {
   const id = getObjectId(object);
   const meta = getObjectMeta(object);
   const categoryClass = safeClassName(meta.category, 'marker');
@@ -540,7 +563,7 @@ function updateObjectElement(element, object) {
   element.setAttribute('aria-label', meta.title);
 
   applyObjectStyle(element, object, meta);
-  updateObjectIcon(element, meta);
+  updateObjectIcon(element, meta, object, overviewOwnsPoi);
 
   element.querySelector(':scope > .map-object-admin-resize-handle')?.remove();
   if (object?.selected === true && meta.type === 'farm_field') {
@@ -724,6 +747,7 @@ function removeObjectElement(state, id) {
   const element = state.elements.get(id);
 
   if (element) {
+    releaseMapPoiTree(element);
     element.remove();
 
     if (state.pool.length < DETACHED_OBJECT_POOL_LIMIT) {
@@ -777,7 +801,7 @@ function renderObjectBatch(state, objects, startIndex = 0, nextIds = new Set()) 
     }
 
     if (state.signatures.get(id) !== nextSignature) {
-      updateObjectElement(element, object);
+      updateObjectElement(element, object, state.layer.dataset.mnPoiOverview === 'true');
       state.signatures.set(id, nextSignature);
     }
 
@@ -992,6 +1016,7 @@ export function renderMapObjects(layer, objects = [], options = {}) {
 
 export function clearMapObjectsLayer(layer) {
   if (!layer) return;
+  releaseMapPoiTree(layer);
 
   const state = layer.__mnObjectRendererState;
 
@@ -1094,5 +1119,6 @@ export function getMapObjectIdFromEvent(event) {
 
   return element?.dataset?.mapObjectId || null;
 }
+
 
 
