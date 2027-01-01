@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
 import {
@@ -45,6 +46,7 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-tool-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-tool-tab]', name => setTab(name), 'management', 'production');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -59,6 +61,8 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
     q('[data-tool-role]').textContent = snapshot?.isOwner ? 'Владелец' : snapshot?.canProduce ? 'Рабочий' : 'Посетитель';
     q('[data-tool-cash]').textContent = snapshot?.isOwner ? formatToolMoney(business.cash) : 'Скрыто';
     q('[data-tool-buy]').hidden = Boolean(business.ownerId);
+    q('[data-tool-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
     q('[data-tool-owned]').hidden = !business.ownerId;
     q('[data-tool-owner]').textContent = business.ownerName || 'Государство';
     q('[data-tool-public-id]').textContent = currentPublicId;
@@ -69,7 +73,7 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
     qa('[data-tool-deposit],[data-tool-withdraw]').forEach((button) => { button.disabled = busy || !snapshot?.isOwner; });
   }
 
-  async function refresh() { snapshot = await loadToolAssemblySnapshot(currentFactoryId, cityId); render(); }
+  async function refresh() { const requestedId = currentFactoryId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadToolAssemblySnapshot(requestedId, cityId); if (requestedId !== currentFactoryId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot; render(); }
   async function run(task, success = '', errorFormatter = getToolAssemblyError) {
     if (busy) return;
     busy = true; modal.classList.add('is-busy'); render();
@@ -83,8 +87,8 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
   }
   function onObjectAction(event) {
     const object = event.detail?.object;
-    if (objectType(object) !== TOOL_ASSEMBLY_CONFIG.type) return;
-    currentFactoryId = objectId(object); clearBusinessUtilityGate(modal); modal.hidden = false; setTab('production');
+    if (busy || objectType(object) !== TOOL_ASSEMBLY_CONFIG.type) return;
+    currentFactoryId = objectId(object); clearBusinessUtilityGate(modal); snapshot = null; modal.hidden = false; initialTabs.begin();
     currentPublicId = getPublicBusinessId(object);
     refresh().catch((error) => toast(getToolAssemblyError(error), 'error'));
   }
