@@ -1,4 +1,5 @@
 import { getMapObjects } from '../mapObjects/mapObjectsRepository.js';
+import { getMapPoiKey, getMapPoiState, getMapPoiSize, createMapPoiIcon, releaseMapPoiTree, setMapPoiNearby } from '../mapObjects/mapPoiIcons.js';
 import { questNpc, isLessonFactory, openFactoryFinale } from '../quests/factoryFinale.js';
 
 import {
@@ -724,6 +725,8 @@ function renderMapObjectsOverview(overviewLayer, viewport, objects) {
     if (!Number.isFinite(xPercent) || !Number.isFinite(yPercent)) return;
 
     const kind = getOverviewObjectKind(object);
+    const poiKey = getMapPoiKey(object);
+    const poiState = getMapPoiState(object, poiKey);
     let icon = elements.get(id);
 
     if (!icon) {
@@ -733,11 +736,30 @@ function renderMapObjectsOverview(overviewLayer, viewport, objects) {
       overviewLayer.appendChild(icon);
     }
 
+    icon.style.left = `${xPercent}%`;
+    icon.style.top = `${yPercent}%`;
+    if (poiKey) {
+      const nearby = icon.classList.contains('mn-poi-nearby');
+      icon.className = `mn-poi-overview${nearby ? ' mn-poi-nearby' : ''}`;
+      icon.style.setProperty('--mn-overview-size', `${getMapPoiSize(poiKey)}px`);
+      const signature = `${poiKey}:${poiState}`;
+      if (icon.dataset.mnPoiSignature !== signature || !icon.firstElementChild) {
+        releaseMapPoiTree(icon);
+        icon.replaceChildren(createMapPoiIcon(poiKey, id, poiState));
+        icon.dataset.mnPoiSignature = signature;
+      }
+      icon.style.removeProperty('--map-overview-color');
+      nextIds.add(id);
+      return;
+    }
+    if (icon.dataset.mnPoiSignature) {
+      releaseMapPoiTree(icon);
+      delete icon.dataset.mnPoiSignature;
+      icon.style.removeProperty('--mn-overview-size');
+    }
     icon.className = `map-overview-icon map-overview-icon-${
       kind === 'hospital' ? 'service' : kind
     }`;
-    icon.style.left = `${xPercent}%`;
-    icon.style.top = `${yPercent}%`;
     icon.textContent = kind === 'tree' ? '🌳' : '';
 
     if (kind === 'house') {
@@ -751,6 +773,7 @@ function renderMapObjectsOverview(overviewLayer, viewport, objects) {
 
   elements.forEach((element, id) => {
     if (nextIds.has(id)) return;
+    releaseMapPoiTree(element);
     element.remove();
     elements.delete(id);
   });
@@ -1168,6 +1191,7 @@ export function enableEntityInteraction({
   // even though the corresponding row no longer exists in map_objects.
   viewport.querySelectorAll('.map-objects-layer-public, .map-objects-overview-layer').forEach((staleLayer) => {
     if (String(staleLayer?.dataset?.cityId || '') !== String(cityId)) return;
+    releaseMapPoiTree(staleLayer);
     staleLayer.remove();
   });
 
@@ -1175,6 +1199,7 @@ export function enableEntityInteraction({
 
   layer.classList.add('map-objects-layer-public');
   layer.dataset.cityId = String(cityId);
+  layer.dataset.mnPoiOverview = 'true';
 
   moveLayerAboveMap(viewport, layer);
 
@@ -1754,6 +1779,7 @@ export function enableEntityInteraction({
     if (!nearestObjectId) return;
 
     findMapObjectElement(layer, nearestObjectId)?.classList.remove('map-object-nearby');
+    setMapPoiNearby(overviewLayer.__mnOverviewElements?.get(nearestObjectId), false);
     nearestObjectId = null;
   }
 
@@ -1768,6 +1794,7 @@ export function enableEntityInteraction({
 
     if (nearestObjectId) {
       findMapObjectElement(layer, nearestObjectId)?.classList.add('map-object-nearby');
+      setMapPoiNearby(overviewLayer.__mnOverviewElements?.get(nearestObjectId), true);
     }
   }
 
@@ -2243,7 +2270,7 @@ export function enableEntityInteraction({
   }
 
   function resetRenderedObjectState() {
-    nearestObjectId = null;
+    clearNearestVisual();
     lastHintObjectId = null;
     lastRenderedIdsKey = '';
     lastRenderX = Number.NaN;
@@ -2493,6 +2520,7 @@ export function enableEntityInteraction({
 
     clearNearestVisual();
 
+    releaseMapPoiTree(overviewLayer);
     overviewLayer.remove();
 
     const activeObjectsRegistry = window.__MN_ACTIVE_MAP_OBJECTS_BY_CITY__;
@@ -2511,3 +2539,4 @@ export function enableEntityInteraction({
     layer.remove();
   };
 }
+
