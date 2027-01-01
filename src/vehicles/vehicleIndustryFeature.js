@@ -1,3 +1,5 @@
+import { getCityConfig } from '../cities/index.js';
+import '../business/factoryPurchaseCard.css';
 import { propertyNo } from '../propertyIds/numbers.js';
 import {autoMaterialsMarkup,autoCarsSummaryMarkup,autoProcurementMarkup} from './autoFactoryPanels.js';
 import { askWorkplaceTheft } from '../workplaceTheft/workplaceTheftDialog.js';
@@ -45,7 +47,7 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
  const speedometer=document.createElement('div');speedometer.className='mn-auto-speedometer';speedometer.hidden=true;speedometer.innerHTML='<strong data-auto-speed>0</strong><span>км/ч</span><small data-auto-drive-state>Двигатель выключен</small>';root.append(speedometer);
 
  const layer=document.createElement('div');layer.className='mn-auto-map-layer';root.querySelector('.gta-map-entities')?.append(layer);
- let s=null,id='',type='',busy=false,destroyed=false,tab='garage',notice='',objects=[],moving=false,retry=null,moveTask=null,revision=0,routeHub='',utilityObjectAliases=[];
+ let s=null,id='',type='',busy=false,destroyed=false,tab='garage',notice='',objects=[],moving=false,retry=null,moveTask=null,revision=0,routeHub='',utilityObjectAliases=[], factoryWork=false;
  const btn=(a,label,data='',disabled=false)=>`<button data-action="${a}" ${data} ${busy||disabled?'disabled':''}>${label}</button>`;
  const field=(name,val=1)=>`<input data-field="${name}" type="number" value="${val}" min="1">`;
  const val=k=>dialog.querySelector(`[data-field="${k}"]`)?.value;
@@ -135,13 +137,17 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
  const focused=document.activeElement?.dataset?.field;
  const drafts=new Map([...dialog.querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e.value]));
  const b=s.business,own=b?.owner_id===actor,car=current();let html='';
+ const stateFactory=type==='car_factory'&&!b?.owner_id;
+ if(!stateFactory||!s.canProduce)factoryWork=false;
+ const purchaseCard=stateFactory&&tab==='business'&&!factoryWork;
+ dialog.classList.toggle('mn-native-factory-purchase',purchaseCard);
  if(tab==='garage')html=`<p>F — сесть рядом с машиной / выйти. WASD — движение. H рядом с АЗС — заправка в бак. Клавиши работают по физическому расположению.</p><p>Аварийных ремкомплектов: ${s.kits}. Каждый +50 состояния, максимум 70% полной прочности; дальше нужен ремонт на СТО.</p>`+s.vehicles.filter(v=>v.owner_id===actor).map(v=>{const m=model(v);return `<article><h3>${esc(m.label)} ${v.used?'· б/у':''} ${v.route_id?'· служебный':''}</h3><p>${esc(v.city_id)} · координаты ${Number(v.x).toFixed(1)}, ${Number(v.y).toFixed(1)} · ${Number(v.condition).toFixed(1)} / ${m.max_condition} · глохнет при ≤ ${m.stop_condition}</p><p>${labels[m.fuel_type]} · ${Number(v.fuel).toFixed(2)} / ${m.tank} л · ${m.consumption} л/100 км</p>${stopReason(v)?`<p class="mn-auto-stop">⚠ ${esc(stopReason(v))}</p>`:''}${btn(v.driving?'exit':'enter',v.driving?'Выйти':'Сесть',`data-vehicle="${v.id}"`)}${btn('repair_kit','Использовать аварийный комплект',`data-vehicle="${v.id}"`)}<p>При пустом баке можно купить подходящее топливо пешком на АЗС и перелить из личного запаса.</p>${field('reserve-'+v.id,5)}${btn('reserve_refuel','Залить из личного запаса',`data-vehicle="${v.id}"`)}${pourCanister(v)}<input data-field="color-${v.id}" type="color" value="${esc(v.color)}">${btn('paint','Покрасить',`data-vehicle="${v.id}"`)}${v.driving?`<p>Межгород: подъедьте к краю карты. Условный участок — 50 км / 60 сек.</p><select data-field="city">${s.cities.filter(c=>c!==cityId).map(c=>`<option>${esc(c)}</option>`).join('')}</select>${v.transit_ready?`<p>В пути до ${new Date(v.transit_ready).toLocaleTimeString()}</p>${btn('arrive','Прибыть',`data-vehicle="${v.id}"`,Date.parse(v.transit_ready)>Date.now())}`:btn('travel','Выехать из города',`data-vehicle="${v.id}"`)}`:''}</article>`;}).join('');
  if(tab==='garage')html+=playerOffers()+`<h3>Мои канистры</h3>${(s.canisters||[]).map(c=>`<p>№ ${c.id.slice(0,8)} · ${labels[c.fuel_type]||'пустая'} · ${Number(c.liters)} / 20 л</p>`).join('')||'<p>Канистр пока нет.</p>'}`;
  if(tab==='business'){
   html+='<div data-business-utility-anchor></div>';
  html=`<h3>${labels[type]||'Предприятие'}</h3><p>ID <code>${esc(propertyNo(id,'business'))}</code></p>`;
- if(!b?.owner_id)html+=`<p>Стоимость: <span data-auto-state-price>${money(type==='car_factory'?5000000:type==='car_dealer'?2000000:1000000)}</span></p>${btn('purchase','Купить предприятие')}`;
- if(!own && type==='car_factory' && s.canProduce){html+=assemblyStatus()+(!b.equipment?'<p>Владелец ещё не установил линию.</p>':s.models.map(m=>btn('assemble','Собрать: '+esc(m.label),`data-model="${esc(m.id)}"`,!!b.batch_ready)).join(''));}
+ if(!b?.owner_id&&!factoryWork)html+=`<p>Стоимость: <span data-auto-state-price>${money(type==='car_factory'?5000000:type==='car_dealer'?2000000:1000000)}</span></p>${btn('purchase','Купить предприятие')}`;
+ if(!own && type==='car_factory' && s.canProduce && (!stateFactory||factoryWork)){html+=assemblyStatus()+(!b.equipment?'<p>Владелец ещё не установил линию.</p>':s.models.map(m=>btn('assemble','Собрать: '+esc(m.label),`data-model="${esc(m.id)}"`,!!b.batch_ready)).join(''));}
  if(own){html+=`<p>Счёт: ${money(b.cash)}</p>${field('amount',10000)}${btn('deposit','Пополнить')}${btn('withdraw','Снять')}<hr>`;
  if(type==='car_factory')html+=!b.equipment?`<p>Сборочная линия: 1 000 000 ₴</p>${btn('equipment','Установить линию','',Number(b.cash)<1000000)}`:`${assemblyStatus()}<h3>Выбор модели для сборки</h3>${s.models.map(m=>`<article><b>${esc(m.label)} · опт ${money(m.wholesale)}</b><p>${Object.entries(m.recipe).map(([k,q])=>`${labels[k]||esc(k)} × ${q}`).join(' + ')}</p>${btn('assemble',b.batch_ready?(b.batch_model===m.id?'Собирается сейчас':'Линия занята'):'Собрать за 60 секунд',`data-model="${m.id}"`,!!b.batch_ready)}</article>`).join('')}`;
 
@@ -162,8 +168,9 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
  if(tab==='station')html=`<h3>АЗС · ${esc(id)}</h3><p>Заправляется только подходящее модели топливо, прямо в бак.</p>${car?`<p>${labels[model(car).fuel_type]} · ${money(s.station?.[model(car).fuel_type])}/л · свободно ${(model(car).tank-car.fuel).toFixed(2)} л</p>${field('liters',10)}${btn('refuel','Заправить по тарифу АЗС',`data-vehicle="${car.id}"`)}`:'<p>Сначала сядьте в автомобиль.</p>'}${btn('buy_kit',`Аварийный ремкомплект · ${money(s.station?.kitPrice)}`)}${s.station?.owner===actor?`${field('kitPrice',s.station.kitPrice)}${btn('kit_price','Сохранить цену ремкомплекта')}`:''}`;
  if(tab==='station')html+=canisterShop();
  if(tab==='routes')html=`<h3>Заказать транспортную компанию</h3><p>Выберите перевозчика и вознаграждение. Для нефти оплата резервируется со счёта получателя, для партий общей биржи — с личного баланса заказчика.</p>${hubs()}${[...(s.pendingOil||[]).map(d=>({...d,kind:'oil',label:d.product,qty:d.quantity})),...(s.pendingProduction||[]).map(d=>({...d,kind:'production',label:d.product_type,qty:d.quantity}))].map(d=>`<article>${esc(d.label)} × ${d.qty} ${btn('route_create','Создать рейс',`data-kind="${d.kind}" data-delivery="${d.id}"`)}</article>`).join('')}<h3>Рейсы</h3>${s.routes.filter(r=>!routeHub||r.hub_id===routeHub).map(r=>`<article><b>${esc(r.cargo)} × ${r.quantity} · ${money(r.reward)}</b><p>${esc(r.hub?.name||r.hub_id)} · ${esc(r.hub?.city)}</p><p>${esc(r.source?.name||r.source_id)} (${esc(r.source_city)}) → ${esc(r.target?.name||r.target_id)} (${esc(r.target_city)})</p><p>${({open:'Ожидает водителя',pickup:'Ехать на погрузку',unload:'Ехать на выгрузку',done:'Доставлено'})[r.status]||r.status}</p>${r.status==='open'?btn('route_accept','Взять рейс',`data-route="${r.id}"`):r.driver===actor&&['pickup','unload'].includes(r.status)?'<small>Сядьте в служебную машину, доберитесь до точки и нажмите H.</small>':''}</article>`).join('')}`;
+ if(purchaseCard)html=`<article class="mn-native-factory-card"><p class="mn-native-factory-city">Город: ${esc(getCityConfig(cityId).name)}</p><p>Собирает легковые автомобили, среднегабаритные машины и тягачи из готовых компонентов. Выпущенные машины поступают на склад завода для продажи автосалонам и игрокам.</p><small>Стоимость предприятия</small><strong data-auto-state-price>${money(5000000)}</strong>${btn('purchase','Купить завод')}${s.canProduce?`<button data-factory-work ${busy?'disabled':''}>Работать на заводе</button>`:''}</article>`;
  renderBusinessUtilityGate(dialog,null,{isOwner:false});
- dialog.innerHTML=`<header><h2>${tab==='routes'?'Логистический центр':'Автомобили'}</h2><button data-close>×</button></header><nav>${['garage',...(tab==='routes'?['routes']:[]),...(type?['business']:[]),...(type==='car_dealer'&&own?['warehouse']:[]),...(type==='car_factory'&&own?['materials','cars','procurement']:[])].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${{garage:'Мои машины',routes:'Логистика',business:type==='car_dealer'?'Автосалон':'Предприятие',warehouse:'Склад',materials:'Материалы',cars:'Готовые авто',procurement:'Закупки'}[t]}</button>`).join('')}</nav><p role="status">${esc(busy?'Выполняется…':notice)}</p>${html}`;
+ dialog.innerHTML=`<header><h2>${stateFactory&&tab==='business'?'Автомобильный завод':tab==='routes'?'Логистический центр':'Автомобили'}</h2><button data-close>×</button></header>${purchaseCard?'':factoryWork&&stateFactory&&tab==='business'?'<nav><button data-factory-purchase-back>К покупке</button></nav>':`<nav>${['garage',...(tab==='routes'?['routes']:[]),...(type?['business']:[]),...(type==='car_dealer'&&own?['warehouse']:[]),...(type==='car_factory'&&own?['materials','cars','procurement']:[])].map(t=>`<button data-tab="${t}" aria-pressed="${tab===t}">${{garage:'Мои машины',routes:'Логистика',business:type==='car_dealer'?'Автосалон':'Предприятие',warehouse:'Склад',materials:'Материалы',cars:'Готовые авто',procurement:'Закупки'}[t]}</button>`).join('')}</nav>`}<p role="status">${esc(busy?'Выполняется…':notice)}</p>${html}`;
 
  if(tab==='business'&&own&&AUTO_TYPES.includes(type)){
   const utilityIds=businessUtilityIds();
@@ -260,7 +267,7 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
 
  async function open(nextId='',nextType='',nextTab='garage'){
   if(!nextId)utilityObjectAliases=[];
-  id=nextId;type=nextType;tab=nextTab;notice='';dialog.scrollTop=0;
+  id=nextId;type=nextType;tab=nextTab;factoryWork=false;notice='';dialog.scrollTop=0;
   await refresh();
   if(!destroyed){render();if(!dialog.open)dialog.showModal();}
  }
@@ -287,7 +294,7 @@ export function enableVehicleIndustry({root,cityId,playerPosition,playerMarker})
  window.addEventListener('mn:auto-object-action',onOpen);window.addEventListener('mn:auto-routes-open',onRoutes);
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('keydown',e=>{if(e.code==='KeyF'&&tab==='garage')key(e);e.stopPropagation();});dialog.addEventListener('keyup',e=>e.stopPropagation());
  dialog.addEventListener('change',e=>{if(e.target.dataset.field==='dealer-city'){const d=dialog.querySelector('[data-field="dealer"]');if(d)d.value='';render();}});
- dialog.onclick=async e=>{const b=e.target.closest('button');if(!b||b.disabled||busy)return;if(b.hasAttribute('data-close')){dialog.close();return;}if(b.dataset.tab){tab=b.dataset.tab;dialog.scrollTop=0;render();return;}const a=b.dataset.action;if(!a)return;let data={vehicle:b.dataset.vehicle,model:b.dataset.model};
+ dialog.onclick=async e=>{const b=e.target.closest('button');if(!b||b.disabled||busy)return;if(b.hasAttribute('data-close')){dialog.close();return;}if(b.hasAttribute('data-factory-work')){factoryWork=true;render();return;}if(b.hasAttribute('data-factory-purchase-back')){factoryWork=false;render();return;}if(b.dataset.tab){tab=b.dataset.tab;dialog.scrollTop=0;render();return;}const a=b.dataset.action;if(!a)return;let data={vehicle:b.dataset.vehicle,model:b.dataset.model};
  if(a==='procurement_budget')data={budget:Number(val('proc-budget'))};
  if(a==='procurement_item')data={item:b.dataset.item,price:Number(val('proc-price-'+b.dataset.item))};
  if(a==='procurement_logistics')data={hub:val('proc-hub'),reward:Number(val('proc-reward'))};
