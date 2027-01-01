@@ -2,6 +2,7 @@ import './launcher.css';
 import { cities } from '../cities/index.js';
 import { supabase } from '../supabaseClient.js';
 import { getSessionId } from '../player/playerPosition.js';
+import { hasVisibleGameModal } from '../ui/modalHudVisibility.js';
 
 export function mountCityTravel(root, cityId) {
   const button = document.createElement('button');
@@ -37,7 +38,7 @@ export function mountCityTravel(root, cityId) {
     }
   }
   function open(){
-    if(modal.open || window.__MN_INTERIOR_ACTIVE__ || window.__MN_PLAYER_CONTROLS_LOCKED__ || window.__MN_INVENTORY_OPEN__ || window.__MN_HOUSE_SPAWN_PICKER_ACTIVE__ || document.querySelector('dialog[open]') || !button.getClientRects().length)return;
+    if(modal.open || window.__MN_INTERIOR_ACTIVE__ || window.__MN_PLAYER_CONTROLS_LOCKED__ || window.__MN_INVENTORY_OPEN__ || window.__MN_HOUSE_SPAWN_PICKER_ACTIVE__ || hasVisibleGameModal() || document.body.classList.contains('mn-modal-hud-hidden') || !button.getClientRects().length)return;
     search.value=''; render(); modal.showModal(); window.dispatchEvent(new CustomEvent('mn:city-map-open'));
   }
   function close(){if(!busy)modal.close();}
