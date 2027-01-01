@@ -1,4 +1,7 @@
 import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
+import { createMetallurgyOwnerGuide, isFirstFactory, rememberFactoryPurchase } from './metallurgyOwnerGuide.js';
+import { fetchPlayerOwnedBusinesses } from '../business/businessRepository.js';
+import { state } from '../state.js';
 import {mountAutoMaterialMarket} from '../vehicles/autoMaterialMarket.js';
 import { mountMineFactoryTrade } from '../mine/mineFactoryTrade.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
@@ -62,6 +65,15 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   const initialTabs = createFactoryPurchaseCard(modal, '[data-metallurgy-tab]', name => setTab(name), 'management', 'production', cityId, 'Перерабатывает сырьё шахт в металлические детали и компоненты для других предприятий.');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
+  const ownerGuide = createMetallurgyOwnerGuide(modal, setTab);
+  const guideButton = document.createElement('button');
+  guideButton.type = 'button';
+  guideButton.className = 'mn-metallurgy-owner-guide';
+  guideButton.dataset.metallurgyOwnerGuide = '';
+  guideButton.textContent = 'Гайд по работе завода';
+  guideButton.hidden = true;
+  q('[data-metallurgy-owned]').prepend(guideButton);
+  guideButton.onclick = () => { if (!busy && snapshot?.isOwner) ownerGuide.open(); };
   let currentFactoryId = '';
   let currentPublicId = '—';
   let snapshot = null;
@@ -87,6 +99,8 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
     q('[data-metallurgy-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
     if (snapshot) initialTabs.resolve(Boolean(business.ownerId), { canWork: snapshot?.canProduce, isOwner: snapshot?.isOwner, busy });
     q('[data-metallurgy-owned]').hidden = !business.ownerId;
+    guideButton.hidden = !snapshot?.isOwner;
+    guideButton.disabled = busy;
     q('[data-metallurgy-owner]').textContent = business.ownerName || 'Государство';
     q('[data-metallurgy-public-id]').textContent = currentPublicId;
     METALLURGY_RAW_ITEMS.forEach((item) => { q(`[data-metallurgy-raw="${item.itemType}"]`).textContent = `${Number(raw[item.itemType] || 0)} ед.`; });
@@ -110,14 +124,16 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   }
 
   async function run(task, success = '', errorFormatter = getMetallurgyError) {
-    if (busy) return;
+    if (busy) return false;
     busy = true; modal.classList.add('is-busy'); render();
     try {
       await task();
       await refresh();
       if (success) toast(success, 'success');
+      return true;
     } catch (error) {
       toast(String(error?.message || error || '').includes('PROCUREMENT_') ? getProcurementError(error) : errorFormatter(error), 'error');
+      return false;
     } finally {
       busy = false; modal.classList.remove('is-busy'); render();
     }
@@ -131,6 +147,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   function onObjectAction(event) {
     const object = event.detail?.object;
     if (busy || objectType(object) !== METALLURGY_CONFIG.type) return;
+    ownerGuide.close(false);
     currentFactoryId = objectId(object);
     currentPublicId = getPublicBusinessId(object);
     clearBusinessUtilityGate(modal); snapshot = null; modal.hidden = false;
@@ -138,7 +155,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
     refresh().catch((error) => toast(getMetallurgyError(error), 'error'));
   }
 
-  q('[data-metallurgy-close]').onclick = () => { modal.hidden = true; };
+  q('[data-metallurgy-close]').onclick = () => { ownerGuide.close(false); modal.hidden = true; };
   qa('[data-metallurgy-tab]').forEach((button) => { button.onclick = () => setTab(button.dataset.metallurgyTab); });
   qa('[data-metallurgy-offer]').forEach((button) => { button.onclick = () => {
     const productId = button.dataset.metallurgyOffer;
@@ -173,7 +190,24 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
       });
     }, 'Партия произведена.');
   }; });
-  q('[data-metallurgy-purchase]').onclick = () => run(() => purchaseMetallurgyFactory(currentFactoryId, cityId), 'Металлургический завод куплен.');
+  q('[data-metallurgy-purchase]').onclick = async () => {
+    if (busy || !snapshot || snapshot.business?.ownerId) return;
+    const purchasedId = currentFactoryId;
+    const opening = initialTabs.openingVersion();
+    const playerId = String(state.telegramId || state.player?.tg_id || window.Telegram?.WebApp?.initDataUnsafe?.user?.id || '').trim();
+    let first = false;
+    const purchased = await run(async () => {
+      // Check before purchase; a failed directory read must not block buying.
+      if (playerId) {
+        try { first = isFirstFactory(await fetchPlayerOwnedBusinesses({ playerId }), playerId); } catch {}
+      }
+      await purchaseMetallurgyFactory(purchasedId, cityId);
+      rememberFactoryPurchase(playerId);
+    }, 'Металлургический завод куплен.');
+    if (!purchased || modal.hidden || currentFactoryId !== purchasedId || initialTabs.openingVersion() !== opening || !snapshot?.isOwner) return;
+    setTab('management');
+    if (first) ownerGuide.open({ first:true });
+  };
   q('[data-metallurgy-deposit]').onclick = () => run(() => depositMetallurgyCash(currentFactoryId, cityId, Number(q('[data-metallurgy-amount]').value)), 'Баланс завода пополнен.');
   q('[data-metallurgy-withdraw]').onclick = () => run(() => withdrawMetallurgyCash(currentFactoryId, cityId, Number(q('[data-metallurgy-amount]').value)), 'Средства выведены.');
   q('[data-metallurgy-procurement-budget-save]').onclick = () => {
@@ -189,7 +223,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   };
   qa('[data-metallurgy-procurement-item-save]').forEach((button) => { button.onclick = () => saveProcurementItem(button.dataset.metallurgyProcurementItemSave); });
   window.addEventListener('mn:metallurgy-object-action', onObjectAction);
-  return () => { mineTrade.destroy(); autoMarket.destroy();
+  return () => { ownerGuide.close(false); mineTrade.destroy(); autoMarket.destroy();
     window.removeEventListener('mn:metallurgy-object-action', onObjectAction);
     modal.remove();
   };
