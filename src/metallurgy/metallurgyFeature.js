@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import {mountAutoMaterialMarket} from '../vehicles/autoMaterialMarket.js';
 import { mountMineFactoryTrade } from '../mine/mineFactoryTrade.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
@@ -58,6 +59,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-metallurgy-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-metallurgy-tab]', name => setTab(name), 'management', 'production');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -82,6 +84,8 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
     q('[data-metallurgy-role]').textContent = snapshot?.isOwner ? 'Владелец' : snapshot?.canProduce ? 'Рабочий' : 'Посетитель';
     q('[data-metallurgy-cash]').textContent = snapshot?.isOwner ? formatMetallurgyMoney(business.cash) : 'Скрыто';
     q('[data-metallurgy-buy]').hidden = Boolean(business.ownerId);
+    q('[data-metallurgy-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
     q('[data-metallurgy-owned]').hidden = !business.ownerId;
     q('[data-metallurgy-owner]').textContent = business.ownerName || 'Государство';
     q('[data-metallurgy-public-id]').textContent = currentPublicId;
@@ -96,8 +100,10 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   }
 
   async function refresh() {
-    snapshot = await loadMetallurgySnapshot(currentFactoryId, cityId);
-    procurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:currentFactoryId, cityId, buyerType:'metallurgy' }) : null;
+    const requestedId = currentFactoryId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadMetallurgySnapshot(requestedId, cityId); if (requestedId !== currentFactoryId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot;
+    const nextProcurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:currentFactoryId, cityId, buyerType:'metallurgy' }) : null;
+    if (requestedId !== currentFactoryId || opening !== initialTabs.openingVersion()) return;
+    procurement = nextProcurement;
     render();
     await mineTrade.refresh();
     await autoMarket.refresh();
@@ -124,11 +130,11 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
 
   function onObjectAction(event) {
     const object = event.detail?.object;
-    if (objectType(object) !== METALLURGY_CONFIG.type) return;
+    if (busy || objectType(object) !== METALLURGY_CONFIG.type) return;
     currentFactoryId = objectId(object);
     currentPublicId = getPublicBusinessId(object);
-    clearBusinessUtilityGate(modal); modal.hidden = false;
-    setTab('production');
+    clearBusinessUtilityGate(modal); snapshot = null; modal.hidden = false;
+    initialTabs.begin();
     refresh().catch((error) => toast(getMetallurgyError(error), 'error'));
   }
 
