@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { propertyNo, enteredNumber } from '../propertyIds/numbers.js';
 import './hydroPower.css';
 import { renderStatePurchaseBenefit } from '../community/statePurchaseBenefit.js';
@@ -39,10 +40,11 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-hydro-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-hydro-tab]', name => tab(name), 'infrastructure', 'overview');
   let currentId = '', snapshot = null, busy = false, snapshotAt = Date.now(), liveTimer = 0, resyncTimer = 0, repairing = false, repairMessage = '';
   const q = (s) => modal.querySelector(s), qa = (s) => [...modal.querySelectorAll(s)];
   const tab = (name) => { qa('[data-hydro-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.hydroTab === name)); qa('[data-hydro-page]').forEach(p => p.hidden = p.dataset.hydroPage !== name); };
-  const refresh = async () => { snapshot = await loadHydroSnapshot(currentId, cityId); snapshotAt = Date.now(); render(); };
+  const refresh = async () => { const requestedId = currentId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadHydroSnapshot(requestedId, cityId); if (requestedId !== currentId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot; snapshotAt = Date.now(); render(); };
   const run = async (task) => { if (busy) return; busy=true; modal.classList.add('is-busy'); try { await task(); await refresh(); } catch(e) { notify(getHydroError(e), 'error'); } finally { busy=false; modal.classList.remove('is-busy'); } };
   function render() {
     const s=snapshot||{}, plant=s.plant||{}, installed=s.equipment||{};
@@ -58,6 +60,8 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
     q('[data-hydro-energy]').textContent = `${energy.toLocaleString('ru-RU')} / ${capacity.toLocaleString('ru-RU')} кВт·ч`;
     q('[data-hydro-condition]').textContent = `${condition.toLocaleString('ru-RU')} / ${maxCondition.toLocaleString('ru-RU')}`;
     q('[data-hydro-buy]').hidden=Boolean(plant.ownerId); q('[data-hydro-owned]').hidden=!plant.ownerId;
+    q('[data-hydro-tab="infrastructure"]').textContent = plant.ownerId ? 'Инфраструктура' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(plant.ownerId));
     if(!plant.ownerId)void renderStatePurchaseBenefit(modal,{basePrice:25000000,priceSelector:'[data-hydro-buy] strong'});
     q('[data-hydro-owner]').textContent=plant.ownerName||'Государство'; q('[data-hydro-public-id]').textContent=propertyNo(currentId,'business');
     q('[data-hydro-start]').disabled=!s.isOwner || Boolean(s.running); q('[data-hydro-stop]').disabled=!s.isOwner || !s.running; q('[data-hydro-repair]').disabled=busy || !s.isOwner || condition>=maxCondition || Number(s.cashBalance||0)<Number(s.repairCost||1000);
@@ -117,7 +121,7 @@ export function enableHydroPowerFeature({ root, cityId } = {}) {
     repairMessage='';
     currentId=plantIdOf(object);
     if (!currentId) return;
-    modal.hidden=false; tab('overview');
+    snapshot = null; modal.hidden = false; initialTabs.begin();
     startLiveUpdates();
     refresh().catch((error) => notify(getHydroError(error), 'error'));
   };
