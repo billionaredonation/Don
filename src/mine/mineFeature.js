@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { mountMineFactoryTrade } from './mineFactoryTrade.js';
 import { syncBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import { supabase } from '../supabaseClient.js';
@@ -154,6 +155,8 @@ export function enableMineFeature({ root, cityId } = {}) {
   const status = modal?.querySelector('[data-mine-status]');
   const tabButtons = [...(modal?.querySelectorAll('[data-mine-tab]') || [])];
   const tabPages = [...(modal?.querySelectorAll('[data-mine-page]') || [])];
+  let preferredTab = 'tools';
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-mine-tab]', name => setTab(name, { remember: false }), 'business', 'tools');
 
   let destroyed = false;
   let busy = false;
@@ -331,7 +334,7 @@ export function enableMineFeature({ root, cityId } = {}) {
     const businessTab = modal?.querySelector('[data-mine-tab="business"]');
     if (businessTab) {
       businessTab.hidden = owned && !canInspect;
-      businessTab.textContent = canInspect ? 'Управление' : 'Предприятие';
+      businessTab.textContent = !owned ? 'Покупка' : canInspect ? 'Управление' : 'Предприятие';
     }
 
     const buy = modal?.querySelector('[data-mine-business-buy]');
@@ -381,12 +384,18 @@ export function enableMineFeature({ root, cityId } = {}) {
     return businessState;
   }
 
-  function refreshBusiness({ silent = true } = {}) {
+  async function refreshBusiness({ silent = true, force = false } = {}) {
     if (!activeBuyerObjectId) return Promise.resolve(null);
-    if (businessRefreshPromise) return businessRefreshPromise;
+    const requestedId = activeBuyerObjectId;
+    while (businessRefreshPromise) {
+      if (!force) return businessRefreshPromise;
+      await businessRefreshPromise;
+      if (requestedId !== activeBuyerObjectId) return null;
+    }
     businessRefreshPromise = (async () => {
       try {
-        return publishBusiness(await loadJobBusinessSnapshot({ businessId: activeBuyerObjectId, cityId, jobType: 'mine' }));
+        const result = await loadJobBusinessSnapshot({ businessId: requestedId, cityId, jobType: 'mine' });
+        return requestedId === activeBuyerObjectId ? publishBusiness(result) : null;
       } catch (error) {
         if (!silent) setStatus(getJobBusinessUserErrorMessage(error), 'error');
         return null;
@@ -601,12 +610,12 @@ export function enableMineFeature({ root, cityId } = {}) {
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('mn-mine-modal-open');
-    // The active tab survives close/open, but its prices are reset for each station.
-    if (modal.querySelector('[data-mine-page="sell"]')?.hidden === false) {
-      void refreshMarket({ silent: false });
-    }
+    // Keep the player's last manual tab for private businesses.
+    const opening = initialTabs.begin(preferredTab);
     void refreshInventory({ silent: false });
-    void refreshBusiness({ silent: true });
+    void refreshBusiness({ silent: false, force: true }).then(business => {
+      if (business) initialTabs.resolve(Boolean(business.owned), opening);
+    });
   }
 
   function closeModal() {
@@ -619,7 +628,8 @@ export function enableMineFeature({ root, cityId } = {}) {
     setStatus('');
   }
 
-  function setTab(tab) {
+  function setTab(tab, { remember = true } = {}) {
+    if (remember && tab) preferredTab = tab;
     tabButtons.forEach((button) => { button.dataset.active = button.dataset.mineTab === tab ? 'true' : 'false'; });
     tabPages.forEach((page) => { page.hidden = page.dataset.minePage !== tab; });
     if (tab === 'sell') void refreshMarket({ silent: false });
