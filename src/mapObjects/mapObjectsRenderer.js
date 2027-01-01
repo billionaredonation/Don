@@ -617,9 +617,7 @@ function getSpatialSignature(objects) {
 function rebuildSpatialIndex(state) {
   const nextSignature = getSpatialSignature(state.objects);
 
-  if (state.spatialSignature === nextSignature && state.spatialIndex) {
-    return;
-  }
+
 
   const index = new Map();
 
@@ -641,6 +639,7 @@ function rebuildSpatialIndex(state) {
 
   state.spatialSignature = nextSignature;
   state.spatialIndex = index;
+  state.objectsById = new Map(state.objects.map(object => [getObjectId(object), object]));
 }
 
 function getObjectsFromSpatialIndex(state, focusX, focusY, radius) {
@@ -680,7 +679,7 @@ function getObjectById(state, id) {
   const objectId = String(id || '').trim();
   if (!objectId) return null;
 
-  return state.objects.find((object) => getObjectId(object) === objectId) || null;
+  return state.objectsById?.get(objectId) || null;
 }
 
 function isAdminLayer(layer) {
@@ -704,20 +703,18 @@ function readPlayerFocus(layer) {
 }
 
 function getObjectsToRender(state) {
-  const fullRender = !state.mobile || state.forceFullRender || isAdminLayer(state.layer);
+  const fullRender = state.forceFullRender || isAdminLayer(state.layer);
 
   if (fullRender) {
     return state.objects.slice(0, DESKTOP_MAX_VISIBLE_OBJECTS);
   }
-
-  rebuildSpatialIndex(state);
 
   const renderRadius = state.renderRadius || MOBILE_RENDER_RADIUS;
   const keepRadius = Math.max(renderRadius, state.keepRadius || MOBILE_KEEP_RADIUS);
   const nextById = new Map();
 
   getObjectsFromSpatialIndex(state, state.focusX, state.focusY, renderRadius)
-    .slice(0, MOBILE_MAX_VISIBLE_OBJECTS)
+    .slice(0, state.mobile ? MOBILE_MAX_VISIBLE_OBJECTS : DESKTOP_MAX_VISIBLE_OBJECTS)
     .forEach((object) => {
       const id = getObjectId(object);
       if (id) nextById.set(id, object);
@@ -740,7 +737,7 @@ function getObjectsToRender(state) {
 
   return Array.from(nextById.values())
     .sort((a, b) => getDistance(a, state.focusX, state.focusY) - getDistance(b, state.focusX, state.focusY))
-    .slice(0, MOBILE_MAX_VISIBLE_OBJECTS);
+    .slice(0, state.mobile ? MOBILE_MAX_VISIBLE_OBJECTS : DESKTOP_MAX_VISIBLE_OBJECTS);
 }
 
 function removeObjectElement(state, id) {
@@ -828,7 +825,7 @@ function renderObjectBatch(state, objects, startIndex = 0, nextIds = new Set()) 
 
   state.layer.dataset.renderedCount = String(nextIds.size);
   state.layer.dataset.totalCount = String(state.objects.length);
-  state.layer.dataset.virtualized = state.mobile && !state.forceFullRender && !isAdminLayer(state.layer)
+  state.layer.dataset.virtualized = !state.forceFullRender && !isAdminLayer(state.layer)
     ? 'true'
     : 'false';
 }
@@ -858,12 +855,9 @@ function scheduleCameraPaintAfterBusy(state) {
 }
 
 function shouldSkipMobileCameraPaint(state, focusX, focusY, force = false) {
-  if (force || !state.mobile || state.forceFullRender || isAdminLayer(state.layer)) return false;
+  if (force || state.forceFullRender || isAdminLayer(state.layer)) return false;
 
-  if (isMobilePlayerBusy()) {
-    scheduleCameraPaintAfterBusy(state);
-    return true;
-  }
+  
 
   const now = performance.now();
   const moved = Math.hypot(
@@ -873,9 +867,9 @@ function shouldSkipMobileCameraPaint(state, focusX, focusY, force = false) {
 
   if (
     Number.isFinite(state.lastCameraPaintAt) &&
-    now - state.lastCameraPaintAt < MOBILE_CAMERA_RENDER_INTERVAL_MS &&
-    moved < MOBILE_CAMERA_MOVE_EPSILON_PERCENT
+    (now - state.lastCameraPaintAt < (state.mobile ? 220 : 120) || moved < 0.25)
   ) {
+    if (moved >= 0.25) scheduleCameraPaintAfterBusy(state);
     return true;
   }
 
@@ -888,7 +882,7 @@ function paintLayerState(state, options = {}) {
     return;
   }
 
-  if (state.rafId) return;
+  if (state.rafId || (options.fromCamera && state.idleId)) return;
 
   state.rafId = requestAnimationFrame(() => {
     state.rafId = 0;
