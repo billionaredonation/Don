@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
 import { TEXTILE_CONFIG, TEXTILE_RAW_ITEMS, TEXTILE_RECIPES, formatTextileInputs, formatTextileMoney } from './textileConfig.js';
@@ -64,6 +65,7 @@ export function enableTextileFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-textile-modal]');
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-textile-tab]', name => tab(name), 'management', 'production');
   const q = (selector) => modal.querySelector(selector), qa = (selector) => [...modal.querySelectorAll(selector)];
   let factoryId = '', currentPublicId = '—', currentLegal = getBusinessLegalPayload({ legalForm:'tov' }), snapshot = null, procurement = null, busy = false;
   function render() {
@@ -74,6 +76,8 @@ export function enableTextileFeature({ root, cityId } = {}) {
     q('[data-textile-role]').textContent = snapshot?.isOwner ? 'Владелец' : (snapshot?.canProduce ? 'Рабочий' : snapshot?.roleLabel || 'Посетитель');
     q('[data-textile-cash]').textContent = snapshot?.isOwner ? formatTextileMoney(business.cash) : 'Скрыто';
     q('[data-textile-buy]').hidden = ownership.owned;
+    q('[data-textile-tab="management"]').textContent = ownership.owned ? 'Управление' : 'Покупка';
+    if (snapshot) initialTabs.resolve(Boolean(ownership.owned));
     q('[data-textile-owned]').hidden = !ownership.owned;
     q('[data-textile-owner]').textContent = ownership.ownerName;
     q('[data-textile-public-id]').textContent = currentPublicId;
@@ -92,7 +96,7 @@ export function enableTextileFeature({ root, cityId } = {}) {
     qa('[data-textile-buy-price-save],[data-textile-raw-transfer]').forEach((button) => { button.disabled = busy || !snapshot?.isOwner; });
     renderProcurementControls(modal, 'textile', procurement, TEXTILE_RAW_ITEMS, { canManage:snapshot?.isOwner, busy });
   }
-  async function refresh() { snapshot = await loadTextileSnapshot(factoryId, cityId); procurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:factoryId, cityId, buyerType:'textile' }) : null; render(); }
+  async function refresh() { const requestedId = factoryId, opening = initialTabs.openingVersion(); const nextSnapshot = await loadTextileSnapshot(requestedId, cityId); if (requestedId !== factoryId || opening !== initialTabs.openingVersion()) return; snapshot = nextSnapshot; const nextProcurement = snapshot?.isOwner ? await loadProcurementSnapshot({ buyerKind:'factory', buyerId:factoryId, cityId, buyerType:'textile' }) : null; if (requestedId !== factoryId || opening !== initialTabs.openingVersion()) return; procurement = nextProcurement; render(); }
   async function run(task, success = '') { if (busy) return; busy = true; modal.classList.add('is-busy'); try { await task(); await refresh(); if (success) toast(success, 'success'); } catch (error) { toast(String(error?.message || error || '').includes('PROCUREMENT_') ? getProcurementError(error) : getTextileError(error), 'error'); } finally { busy = false; modal.classList.remove('is-busy'); render(); } }
   function tab(name) { qa('[data-textile-tab]').forEach((button) => button.classList.toggle('is-active', button.dataset.textileTab === name)); qa('[data-textile-page]').forEach((page) => { page.hidden = page.dataset.textilePage !== name; }); }
   q('[data-textile-close]').onclick = () => { modal.hidden = true; }; qa('[data-textile-tab]').forEach((button) => { button.onclick = () => tab(button.dataset.textileTab); });
@@ -135,7 +139,7 @@ export function enableTextileFeature({ root, cityId } = {}) {
     const unitPrice=Number(q(`[data-textile-buy-price="${itemType}"]`)?.value);
     run(() => setProcurementItem({ buyerKind:'factory', buyerId:factoryId, cityId, buyerType:'textile', itemType, enabled, unitPrice }), enabled ? 'Сырьё добавлено в скуп.' : 'Закупка сырья отключена.');
   }; });
-  const onAction = (event) => { const object = event.detail?.object; if (objectType(object) !== TEXTILE_CONFIG.type) return; factoryId = objectId(object); currentPublicId = getPublicBusinessId(object); currentLegal = getBusinessLegalPayload({ legalForm:'tov', ...(object?.payload || {}) }); clearBusinessUtilityGate(modal); modal.hidden = false; tab('production'); refresh().catch((error) => toast(getTextileError(error), 'error')); };
+  const onAction = (event) => { const object = event.detail?.object; if (busy || objectType(object) !== TEXTILE_CONFIG.type) return; factoryId = objectId(object); currentPublicId = getPublicBusinessId(object); currentLegal = getBusinessLegalPayload({ legalForm:'tov', ...(object?.payload || {}) }); clearBusinessUtilityGate(modal); snapshot = null; modal.hidden = false; initialTabs.begin(); refresh().catch((error) => toast(getTextileError(error), 'error')); };
   window.addEventListener('mn:textile-object-action', onAction);
   return () => { window.removeEventListener('mn:textile-object-action', onAction); modal.remove(); };
 }
