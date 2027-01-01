@@ -1,4 +1,4 @@
-import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
+import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
 import {mountAutoMaterialMarket} from '../vehicles/autoMaterialMarket.js';
 import { mountMineFactoryTrade } from '../mine/mineFactoryTrade.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
@@ -59,7 +59,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-metallurgy-modal]');
-  const initialTabs = createPurchaseFirstTabs(modal, '[data-metallurgy-tab]', name => setTab(name), 'management', 'production');
+  const initialTabs = createFactoryPurchaseCard(modal, '[data-metallurgy-tab]', name => setTab(name), 'management', 'production', cityId, 'Перерабатывает сырьё шахт в металлические детали и компоненты для других предприятий.');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -85,7 +85,7 @@ export function enableMetallurgyFeature({ root, cityId } = {}) {
     q('[data-metallurgy-cash]').textContent = snapshot?.isOwner ? formatMetallurgyMoney(business.cash) : 'Скрыто';
     q('[data-metallurgy-buy]').hidden = Boolean(business.ownerId);
     q('[data-metallurgy-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
-    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId), { canWork: snapshot?.canProduce, isOwner: snapshot?.isOwner, busy });
     q('[data-metallurgy-owned]').hidden = !business.ownerId;
     q('[data-metallurgy-owner]').textContent = business.ownerName || 'Государство';
     q('[data-metallurgy-public-id]').textContent = currentPublicId;
