@@ -1,5 +1,7 @@
-import { MAP_POI_ASSETS } from './mapPoiAssets.js';
+import { MAP_POI_ASSETS as BUILDING_ASSETS } from './mapPoiAssets.js';
+import { MAP_POI_SMALL_ASSETS } from './mapPoiSmallAssets.js';
 import './mapPoiIcons.css';
+const MAP_POI_ASSETS = Object.freeze({...BUILDING_ASSETS, ...MAP_POI_SMALL_ASSETS});
 
 // Only map artwork. Object IDs, map coordinates, ownership, hitboxes and actions
 // continue to belong to the existing renderer and entity interaction controller.
@@ -15,7 +17,16 @@ const TYPE_TO_ART = Object.freeze({
   ukrgaz_plant:'gas', oil_well:'oil', oil_refinery:'refinery', car_factory:'carfactory',
   car_dealer:'car', auto_service:'repair', logistics_hub:'truck', railway_station:'station', train_station:'station',
 });
-const NON_POI_TYPE = /^(?:farm_(?:field|water_tower|water_barrel|\w+_plant)|mine_\w+_node|lumber_\w+_tree|tree|rock|bench|lamp|npc|quest_npc|lumber_vitya|station_sasha|spawn)$/;
+const SMALL_TYPE_TO_ART = Object.freeze({
+  tree:'tree', rock:'rock', bench:'bench', lamp:'lamp',
+  lumber_deciduous_tree:'lumber_leaf', lumber_pine_tree:'pine',
+  mine_stone_node:'stone_node', mine_coal_node:'coal_node', mine_metal_node:'metal_node', mine_copper_node:'copper_node',
+  farm_wheat_plant:'wheat', farm_apple_plant:'apple', farm_orange_plant:'orange', farm_corn_plant:'corn',
+  farm_flax_plant:'flax', farm_cotton_plant:'cotton',
+  farm_water_tower:'water_tower', farm_water_barrel:'water_barrel',
+  npc:'npc', quest_npc:'quest_npc', lumber_vitya:'vitya', station_sasha:'sasha', spawn:'spawn', marker:'marker',
+});
+export function isLocalResourcePoi(key) { return MAP_POI_SMALL_ASSETS[key]?.local === true; }
 
 export function getMapPoiKey(object, meta = null) {
   const p = object?.payload || {};
@@ -27,7 +38,12 @@ export function getMapPoiKey(object, meta = null) {
   const actualType = String(object?.type || '').trim().toLowerCase();
   const payloadType = String(p.type || p.jobType || '').trim().toLowerCase();
   const genericType = !actualType || ['marker','job','business','service'].includes(actualType);
-  if (NON_POI_TYPE.test(genericType ? payloadType || actualType : actualType)) return null;
+  const resolvedType = genericType ? payloadType || actualType : actualType;
+  if (resolvedType === 'farm_field') return null; // actual agricultural area, not a blip
+  // Local resource artwork stays on the interactive node so existing cooldown
+  // classes apply immediately, without a second city-wide representation.
+  const smallKey = SMALL_TYPE_TO_ART[resolvedType];
+  if (smallKey && resolvedType !== 'marker') return isLocalResourcePoi(smallKey) && !meta ? null : smallKey;
   // An old generic marker may store its actual type in payload. Never infer
   // from emoji; a coal plant and a car factory can share the same old emoji.
   for (const candidate of [meta?.type, object?.type, p.jobType, p.type, p.serviceType, p.businessType]) {
@@ -35,7 +51,12 @@ export function getMapPoiKey(object, meta = null) {
     if (Object.prototype.hasOwnProperty.call(TYPE_TO_ART, type)) return TYPE_TO_ART[type];
   }
   if (genericType && /^(банк|банк mn)$/i.test(String(object?.name || '').trim())) return 'bank';
-  return null; // work nodes, crops, NPCs and decor keep their original gameplay visuals.
+  for (const candidate of [p.jobType, p.type, p.serviceType, meta?.type, actualType]) {
+    const key = SMALL_TYPE_TO_ART[String(candidate || '').trim().toLowerCase()];
+    if (key && key !== 'marker') return isLocalResourcePoi(key) && !meta ? null : key;
+  }
+  if (resolvedType === 'marker' && category === 'marker') return 'marker';
+  return null; // unknown types and physical areas keep their existing visuals.
 }
 
 export function getMapPoiState(object, key) {
@@ -47,7 +68,7 @@ export function getMapPoiState(object, key) {
 }
 
 export function getMapPoiSize(key) {
-  return key === 'house' ? 20 : key === 'transformer' ? 24 : 30;
+  return MAP_POI_SMALL_ASSETS[key]?.size ?? (key === 'house' ? 20 : key === 'transformer' ? 24 : 30);
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -81,7 +102,9 @@ function terrainReady(icon, now) {
 
 function staticSource(key) {
   if (!staticSources.has(key)) {
-    const svg = MAP_POI_ASSETS[key].svg;
+    const asset = MAP_POI_ASSETS[key];
+    const ground = asset.staticOnly ? '<ellipse cx="32" cy="57" rx="21" ry="4" fill="#142032" opacity=".25"/>' : '';
+    const svg = ground + asset.svg;
     staticSources.set(key, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="${SVG_NS}" viewBox="0 0 64 64">${svg}</svg>`)}`);
   }
   return staticSources.get(key);
@@ -253,7 +276,7 @@ export function createMapPoiIcon(key, id, state='') {
   const asset = MAP_POI_ASSETS[key];
   if (!asset) return null;
   const icon = document.createElement('span');
-  icon.className = 'mn-poi-visual';
+  icon.className = asset.staticOnly ? 'mn-poi-visual mn-poi-compact' : 'mn-poi-visual';
   icon.dataset.mnPoiKey = key;
   icon.dataset.mnPoiState = state;
   icon.setAttribute('aria-hidden','true');
@@ -261,11 +284,16 @@ export function createMapPoiIcon(key, id, state='') {
   icon.style.setProperty('--mn-poi-base',`${asset.base/64*100}%`);
   icon.style.setProperty('--mn-poi-color',asset.color);
   icon.style.setProperty('--mn-poi-phase',`${stablePhase(id)}s`);
-  const shadow = document.createElement('span');
-  shadow.className = 'mn-poi-ground';
-  icon.append(shadow,makeStaticVisual(key));
-  ensureObserver();
-  observer?.observe(icon);
+  if (asset.staticOnly) {
+    // One node, shared cached SVG URL, no animation observer or extra shadow node.
+    icon.style.setProperty('background-image', 'url("' + staticSource(key) + '")');
+  } else {
+    const shadow = document.createElement('span');
+    shadow.className = 'mn-poi-ground';
+    icon.append(shadow,makeStaticVisual(key));
+    ensureObserver();
+    observer?.observe(icon);
+  }
   return icon;
 }
 
