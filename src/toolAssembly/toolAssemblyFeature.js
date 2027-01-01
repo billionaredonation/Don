@@ -1,4 +1,4 @@
-import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
+import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
 import {
@@ -46,7 +46,7 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-tool-modal]');
-  const initialTabs = createPurchaseFirstTabs(modal, '[data-tool-tab]', name => setTab(name), 'management', 'production');
+  const initialTabs = createFactoryPurchaseCard(modal, '[data-tool-tab]', name => setTab(name), 'management', 'production', cityId, 'Собирает готовые инструменты из металлических и деревянных деталей.');
   const q = (selector) => modal.querySelector(selector);
   const qa = (selector) => [...modal.querySelectorAll(selector)];
   let currentFactoryId = '';
@@ -62,7 +62,7 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
     q('[data-tool-cash]').textContent = snapshot?.isOwner ? formatToolMoney(business.cash) : 'Скрыто';
     q('[data-tool-buy]').hidden = Boolean(business.ownerId);
     q('[data-tool-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
-    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId), { canWork: snapshot?.canProduce, isOwner: snapshot?.isOwner, busy });
     q('[data-tool-owned]').hidden = !business.ownerId;
     q('[data-tool-owner]').textContent = business.ownerName || 'Государство';
     q('[data-tool-public-id]').textContent = currentPublicId;
@@ -132,4 +132,3 @@ export function enableToolAssemblyFeature({ root, cityId } = {}) {
   window.addEventListener('mn:tool-assembly-object-action', onObjectAction);
   return () => { window.removeEventListener('mn:tool-assembly-object-action', onObjectAction); modal.remove(); };
 }
-
