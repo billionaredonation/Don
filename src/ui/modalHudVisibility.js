@@ -15,6 +15,16 @@ export function isVisibleGameModal(element) {
   return element.getClientRects().length > 0;
 }
 
+function getVisibleGameModals() {
+  if (document.querySelector('html.mn-session-blocked, body.mn-session-blocked')) return [];
+  return [...document.querySelectorAll(MODALS)].filter(isVisibleGameModal);
+}
+
+// Used by gameplay shortcuts too: do not wait for the next HUD animation frame.
+export function hasVisibleGameModal() {
+  return getVisibleGameModals().length > 0;
+}
+
 export function enableModalHudVisibility() {
   const balance = document.createElement('div');
   balance.className = 'mn-modal-money';
@@ -28,8 +38,7 @@ export function enableModalHudVisibility() {
   function sync() {
     frame = 0;
     if (destroyed) return;
-    const blocked = document.querySelector('html.mn-session-blocked, body.mn-session-blocked');
-    const modals = blocked ? [] : [...document.querySelectorAll(MODALS)].filter(isVisibleGameModal);
+    const modals = getVisibleGameModals();
     const active = modals.length > 0;
     if (document.body.classList.contains(ACTIVE_CLASS) !== active) document.body.classList.toggle(ACTIVE_CLASS, active);
     const source = (document.body.classList.contains('mn-interior-open') && document.querySelector('[data-interior-balance]')) || document.querySelector('[data-player-balance]');
