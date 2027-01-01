@@ -1,0 +1,28 @@
+.mn-factory-purchase-card.mn-factory-panel,
+.mn-factory-purchase-card.mn-metallurgy-panel {
+  width: min(580px, calc(100vw - 24px)) !important;
+  height: auto !important;
+  max-height: calc(100dvh - 24px) !important;
+  border-radius: 22px !important;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.mn-factory-purchase-card > nav,
+.mn-factory-purchase-loading > nav { display: none !important; }
+.mn-factory-purchase-card > header p { font-size: 13px; line-height: 1.5; }
+.mn-factory-purchase-card > header .mn-factory-purchase-city { margin: 8px 0; color: #fff; font-weight: 700; }
+.mn-factory-purchase-card .mn-factory-buy,
+.mn-factory-purchase-card .mn-metallurgy-buy { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+.mn-factory-purchase-card .mn-factory-buy strong,
+.mn-factory-purchase-card .mn-metallurgy-buy strong { font-size: 25px; }
+.mn-factory-purchase-card .mn-factory-buy button,
+.mn-factory-purchase-card .mn-metallurgy-buy button { min-height: 46px; font-size: 15px; }
+.mn-factory-purchase-work { margin: 0 18px 18px; min-height: 42px; border: 1px solid #ffffff25; background: #ffffff0a; color: inherit; border-radius: 12px; font-weight: 700; }
+.mn-factory-purchase-work[hidden], .mn-factory-purchase-city[hidden], .mn-factory-purchase-purpose[hidden] { display: none !important; }
+dialog.mn-native-factory-purchase { width: min(580px, calc(100vw - 24px)) !important; height: auto !important; max-height: calc(100dvh - 24px) !important; border-radius: 22px !important; }
+.mn-native-factory-card { display: flex; flex-direction: column; gap: 12px; }
+.mn-native-factory-card p { margin: 0; line-height: 1.5; }
+.mn-native-factory-city { font-weight: 700; }
+.mn-native-factory-card > strong { font-size: 25px; }
+.mn-native-factory-card > button { min-height: 44px; }
