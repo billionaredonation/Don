@@ -1,4 +1,4 @@
-import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
+import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import './factory.css';
 import {invokeLumberAction} from '../lumber/lumberApi.js';
@@ -207,7 +207,7 @@ function contractsMarkup(contracts = [], actorId = '') {
 export function enableFactoryFeature({ root, cityId }) {
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-factory-modal]');
-  const initialTabs = createPurchaseFirstTabs(modal, '[data-factory-tab]', name => tab(name), 'management', 'production');
+  const initialTabs = createFactoryPurchaseCard(modal, '[data-factory-tab]', name => tab(name), 'management', 'production', cityId, 'Перерабатывает сельскохозяйственное сырьё и выпускает продукты питания для поставок в магазины.');
   let currentId = '', currentPublicId = '—', currentLegal = getBusinessLegalPayload({ legalForm:'tov' }), snapshot = null, procurement = null, timer = 0, busy = false;
   const q = (s) => modal.querySelector(s);
   let gov=null;
@@ -265,7 +265,7 @@ export function enableFactoryFeature({ root, cityId }) {
     q('[data-factory-role]').textContent = s.canProduce && !s.isOwner ? 'Рабочий' : s.roleLabel || 'Посетитель'; q('[data-factory-cash]').textContent = s.canManage ? formatFactoryMoney(business.cash) : 'Скрыто';
     q('[data-factory-buy]').hidden = Boolean(business.ownerId); q('[data-factory-owned]').hidden = !business.ownerId;
     q('[data-factory-tab="management"]').textContent = business.ownerId ? 'Управление' : 'Покупка';
-    if (snapshot) initialTabs.resolve(Boolean(business.ownerId));
+    if (snapshot) initialTabs.resolve(Boolean(business.ownerId), { canWork: Boolean(gov?.state || s.canProduce || s.canLoad || s.canCook || s.canPack), isOwner: s.isOwner, busy });
     q('[data-factory-owner]').textContent = business.ownerName || 'Государство'; q('[data-factory-legal-view]').textContent = business.legalForm || '—';
     q('[data-factory-public-id]').textContent = currentPublicId;
     q('[data-factory-purchase-legal]').textContent = `${currentLegal.legalFormLabel} · ${currentLegal.taxGroupLabel}`;
