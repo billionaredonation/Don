@@ -188,6 +188,16 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
   let dead=false, failed=false, started=false, running=0, queue=[], wanted=new Set(), activeId=null, last=null;
   let stopWater=()=>{}, fallbackWater=()=>{};
   const records=new Map();
+  // Retain recently visited textures without keeping them in the paint tree.
+  const sleepLimit=mobile?6:12;
+  function sleep(rec){
+    rec.el.classList.remove('is-visible');
+    rec.el.remove();
+    rec.status='sleeping';
+    rec.lastUsed=performance.now();
+    const sleeping=[...records.values()].filter(r=>r.status==='sleeping').sort((a,b)=>a.lastUsed-b.lastUsed);
+    while(sleeping.length>sleepLimit)remove(sleeping.shift());
+  }
   const fallback=()=>{
     if(dead||failed)return; failed=true;
     for(const rec of [...records.values()])remove(rec);
@@ -257,7 +267,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
           }
           pump();return;
         }
-        rec.status='ready';if(!wanted.has(d.id)&&!keepWanted.has(d.id)){remove(rec);pump();return;}
+        rec.status='ready';if(!wanted.has(d.id)&&!keepWanted.has(d.id)){sleep(rec);pump();return;}
         layer.append(el);requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!dead&&records.get(d.id)===rec&&visibleWanted.has(d.id))el.classList.add('is-visible');}));
         const firstReady=!started;
         if(firstReady||viewport.dataset.districtStream==='overview'){started=true;viewport.dataset.districtStream='ready';}
@@ -325,7 +335,9 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
       viewport.dataset.playerDistrict=area;
       viewport.dispatchEvent(new CustomEvent('mn:district-change', { detail: { id: activeId } }));
     }
-    const primaryReady=records.get(activeId)?.status==='ready';
+    const primaryRecord=records.get(activeId);
+    if(primaryRecord?.status==='sleeping'){primaryRecord.status='ready';layer.append(primaryRecord.el);}
+    const primaryReady=primaryRecord?.status==='ready';
     if(primaryReady)lastReadyId=activeId;
 
     const screenIds=new Set(ranked.filter(v=>intersectsCamera(v.d,b,0)).map(v=>v.d.id));
@@ -339,6 +351,10 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
     queue=ranked.filter(v=>wanted.has(v.d.id)&&!records.has(v.d.id)&&(started||v.d.id===primary.id)&&(!retryAfter.has(v.d.id)||retryAfter.get(v.d.id)<=Date.now())).sort((a,b)=>priority(a)-priority(b)||a.dist-b.dist).map(v=>v.d);
     for(const rec of [...records.values()]){
       if(wanted.has(rec.id)||keepWanted.has(rec.id)){
+        if(rec.status==='sleeping' && wanted.has(rec.id)){
+          rec.status='ready';
+          layer.append(rec.el);
+        }
         clearTimeout(rec.timer);rec.timer=0;
         if(rec.status==='ready'&&visibleWanted.has(rec.id))rec.el.classList.add('is-visible');
         // Once visible, retain opacity until fully outside the retention band.
@@ -351,7 +367,7 @@ export function enableDistrictStream(viewport, { city, mapSrc, playerPosition, m
         if(wanted.has(rec.id)||keepWanted.has(rec.id)||intersectsCamera(d,cameraBounds(),retainPad)){
           if(d&&intersectsCamera(d,cameraBounds(),revealPad))rec.el.classList.add('is-visible');return;
         }
-        remove(rec);
+        sleep(rec);
       },650);}
     }
     pump();
