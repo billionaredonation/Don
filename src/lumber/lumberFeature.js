@@ -1,3 +1,4 @@
+import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
 import { propertyNo } from '../propertyIds/numbers.js';
 import { cities, normalizeCityId } from '../cities/index.js';
 import { lumberOffersAction } from './lumberOffersApi.js';
@@ -177,6 +178,8 @@ export function enableLumberFeature({ root, cityId } = {}) {
   const status = modal?.querySelector('[data-lumber-status]');
   const pages = [...(modal?.querySelectorAll('[data-lumber-page]') || [])];
   const tabs = [...(modal?.querySelectorAll('[data-lumber-tab]') || [])];
+  let preferredTab = 'tools';
+  const initialTabs = createPurchaseFirstTabs(modal, '[data-lumber-tab]', name => setTab(name, { remember: false }), 'business', 'tools');
   let destroyed = false;
   let busy = false;
   let activeStationObjectId = '';
@@ -237,7 +240,7 @@ export function enableLumberFeature({ root, cityId } = {}) {
     const businessTab = modal?.querySelector('[data-lumber-tab="business"]');
     if (businessTab) {
       businessTab.hidden = owned && !canInspect;
-      businessTab.textContent = canInspect ? 'Управление' : 'Предприятие';
+      businessTab.textContent = !owned ? 'Покупка' : canInspect ? 'Управление' : 'Предприятие';
     }
 
     const buy = modal?.querySelector('[data-lumber-business-buy]');
@@ -301,12 +304,18 @@ export function enableLumberFeature({ root, cityId } = {}) {
     return businessState;
   }
 
-  function refreshBusiness({ silent = true } = {}) {
+  async function refreshBusiness({ silent = true, force = false } = {}) {
     if (!activeStationObjectId) return Promise.resolve(null);
-    if (businessRefreshPromise) return businessRefreshPromise;
+    const requestedId = activeStationObjectId;
+    while (businessRefreshPromise) {
+      if (!force) return businessRefreshPromise;
+      await businessRefreshPromise;
+      if (requestedId !== activeStationObjectId) return null;
+    }
     businessRefreshPromise = (async () => {
       try {
-        return publishBusiness(await loadJobBusinessSnapshot({ businessId: activeStationObjectId, cityId, jobType: 'lumber' }));
+        const result = await loadJobBusinessSnapshot({ businessId: requestedId, cityId, jobType: 'lumber' });
+        return requestedId === activeStationObjectId ? publishBusiness(result) : null;
       } catch (error) {
         if (!silent) setStatus(getJobBusinessUserErrorMessage(error), 'error');
         return null;
@@ -522,9 +531,12 @@ export function enableLumberFeature({ root, cityId } = {}) {
     modal.hidden = false;
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('mn-lumber-modal-open');
+    const opening = initialTabs.begin(preferredTab);
     renderInventory();
     void refreshInventory({ silent: false });
-    void refreshBusiness({ silent: true });
+    void refreshBusiness({ silent: false, force: true }).then(business => {
+      if (business) initialTabs.resolve(Boolean(business.owned), opening);
+    });
   }
 
   function closeModal() {
@@ -535,7 +547,8 @@ export function enableLumberFeature({ root, cityId } = {}) {
     setStatus('');
   }
 
-  function setTab(tab) {
+  function setTab(tab, { remember = true } = {}) {
+    if (remember && tab) preferredTab = tab;
     // Status belongs to the previous action/page; never carry an old failure into another tab.
     setStatus('');
     tabs.forEach((button) => { button.dataset.active = button.dataset.lumberTab === tab ? 'true' : 'false'; });
