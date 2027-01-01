@@ -55,8 +55,29 @@ const staticSources = new Map();
 const visible = new Set();
 const active = new Set();
 let observer;
-let scheduled = 0;
 let initialized = false;
+let workTimer = null;
+let dirty = true;
+let pending = [];
+let waitingForTerrain = false;
+const terrainStates = new WeakMap();
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+const isMobile = () => window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || navigator.maxTouchPoints > 0;
+
+// The terrain is the critical path. Keep the lightweight SVG icons visible
+// while the district stream downloads and decodes its first texture.
+function terrainReady(icon, now) {
+  const viewport = icon.closest('.gta-map-viewport') || icon.ownerDocument;
+  const status = viewport.dataset?.districtStream || 'legacy';
+  let state = terrainStates.get(viewport);
+  if (!state || state.status !== status) {
+    state = {status, since:now};
+    terrainStates.set(viewport,state);
+  }
+  if (status === 'loading') return false;
+  // District images fade in for 450ms. Legacy maps have no stream status.
+  return now-state.since >= (status === 'ready' ? 600 : 1200);
+}
 
 function staticSource(key) {
   if (!staticSources.has(key)) {
@@ -118,26 +139,71 @@ function setAnimated(icon, enabled) {
 }
 
 function reconcile() {
-  scheduled = 0;
   for (const icon of visible) if (!icon.isConnected) releaseMapPoiIcon(icon);
   for (const icon of active) if (!icon.isConnected) releaseMapPoiIcon(icon);
-  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-  const mobile = window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || navigator.maxTouchPoints > 0;
-  const limit = mobile ? 18 : 40;
+  waitingForTerrain = false;
+  const limit = isMobile() ? 18 : 40;
+  const now = performance.now();
   // Only actual viewport intersections are eligible. Dense areas retain the
   // same sharp front SVG for the remainder, rather than hundreds of 3D meshes.
-  const ranked = reduced || document.hidden ? [] : [...visible].filter(icon => icon.isConnected).map(icon => {
+  const ranked = reducedMotion() || document.hidden ? [] : [...visible].filter(icon => {
+    if (!icon.isConnected) return false;
+    if (terrainReady(icon,now)) return true;
+    waitingForTerrain = true;
+    return false;
+  }).map(icon => {
     const r = icon.getBoundingClientRect();
     const priority = icon.closest('.mn-poi-nearby, .map-object-nearby, .map-object-selected') ? -1e6 : icon.dataset.mnPoiKey === 'house' ? 1e5 : 0;
     return {icon, distance:priority+Math.hypot(r.left+r.width/2-window.innerWidth/2,r.top+r.height/2-window.innerHeight/2)};
   }).sort((a,b)=>a.distance-b.distance).slice(0,limit).map(x=>x.icon);
   const desired = new Set(ranked);
   for (const icon of [...active]) if (!desired.has(icon)) setAnimated(icon,false);
-  for (const icon of desired) setAnimated(icon,true);
+  pending = ranked.filter(icon => !active.has(icon));
+}
+
+function runWork(deadline) {
+  // Keep the timer sentinel until the idle/frame callback actually starts.
+  workTimer = null;
+  if (dirty || waitingForTerrain) {
+    dirty = false;
+    reconcile();
+  }
+  if (document.hidden || reducedMotion()) {
+    for (const icon of [...active]) setAnimated(icon,false);
+    pending = [];
+    return;
+  }
+  const max = isMobile() ? 1 : 2;
+  let added = 0;
+  // Never create a whole screen of SVG faces and wall nodes in one frame.
+  while (pending.length && added < max) {
+    if (added && deadline?.timeRemaining() < 5) break;
+    const icon = pending.shift();
+    if (!icon.isConnected || !visible.has(icon) || active.has(icon)) continue;
+    if (!terrainReady(icon,performance.now())) {
+      waitingForTerrain = true;
+      continue;
+    }
+    setAnimated(icon,true);
+    added++;
+  }
+  if (pending.length || waitingForTerrain) scheduleWork(pending.length ? 85 : 250);
+}
+
+function scheduleWork(delay = 0) {
+  if (workTimer !== null) return;
+  workTimer = setTimeout(() => {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(runWork,{timeout:500});
+    } else {
+      requestAnimationFrame(() => runWork());
+    }
+  },delay);
 }
 
 function scheduleReconcile() {
-  if (!scheduled) scheduled = requestAnimationFrame(reconcile);
+  dirty = true;
+  scheduleWork();
 }
 
 function ensureObserver() {
