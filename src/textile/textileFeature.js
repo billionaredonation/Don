@@ -1,4 +1,4 @@
-import { createPurchaseFirstTabs } from '../business/purchaseFirstTabs.js';
+import { createFactoryPurchaseCard } from '../business/factoryPurchaseCard.js';
 import { syncBusinessUtilityGate, clearBusinessUtilityGate } from '../utilities/businessUtilityGate.js';
 import '../metallurgy/metallurgy.css';
 import { TEXTILE_CONFIG, TEXTILE_RAW_ITEMS, TEXTILE_RECIPES, formatTextileInputs, formatTextileMoney } from './textileConfig.js';
@@ -65,7 +65,7 @@ export function enableTextileFeature({ root, cityId } = {}) {
   if (!root) return () => {};
   root.insertAdjacentHTML('beforeend', markup());
   const modal = root.querySelector('[data-textile-modal]');
-  const initialTabs = createPurchaseFirstTabs(modal, '[data-textile-tab]', name => tab(name), 'management', 'production');
+  const initialTabs = createFactoryPurchaseCard(modal, '[data-textile-tab]', name => tab(name), 'management', 'production', cityId, 'Перерабатывает лён и хлопок, производит одежду и обувь для магазинов.');
   const q = (selector) => modal.querySelector(selector), qa = (selector) => [...modal.querySelectorAll(selector)];
   let factoryId = '', currentPublicId = '—', currentLegal = getBusinessLegalPayload({ legalForm:'tov' }), snapshot = null, procurement = null, busy = false;
   function render() {
@@ -77,7 +77,7 @@ export function enableTextileFeature({ root, cityId } = {}) {
     q('[data-textile-cash]').textContent = snapshot?.isOwner ? formatTextileMoney(business.cash) : 'Скрыто';
     q('[data-textile-buy]').hidden = ownership.owned;
     q('[data-textile-tab="management"]').textContent = ownership.owned ? 'Управление' : 'Покупка';
-    if (snapshot) initialTabs.resolve(Boolean(ownership.owned));
+    if (snapshot) initialTabs.resolve(Boolean(ownership.owned), { canWork: snapshot?.canProduce, isOwner: snapshot?.isOwner, busy });
     q('[data-textile-owned]').hidden = !ownership.owned;
     q('[data-textile-owner]').textContent = ownership.ownerName;
     q('[data-textile-public-id]').textContent = currentPublicId;
