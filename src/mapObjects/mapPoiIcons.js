@@ -144,7 +144,12 @@ function makeVolume(key) {
   const frames = volumeFrames[`./poiArt/${key}_turn.webp`];
   if (frames) {
     rotor.classList.add("mn-poi-volume-frames");
-    rotor.style.backgroundImage = `url("${frames}")`;
+    for (const phase of [0, 1]) {
+      const layer = document.createElement('span');
+      layer.className = `mn-poi-volume-layer mn-poi-volume-layer-${phase}`;
+      layer.style.backgroundImage = `url("${frames}")`;
+      rotor.appendChild(layer);
+    }
     return rotor;
   }
   if (asset.image || MAP_POI_SMALL_ASSETS[key]) {
@@ -336,4 +341,3 @@ export function setMapPoiNearby(container, enabled) {
   container.classList.toggle('mn-poi-nearby',Boolean(enabled));
   if (observer) scheduleReconcile();
 }
-
