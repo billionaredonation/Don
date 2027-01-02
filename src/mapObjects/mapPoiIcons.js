@@ -73,6 +73,8 @@ export function getMapPoiSize(key) {
   return MAP_POI_SMALL_ASSETS[key]?.size ?? (key === 'house' ? 20 : key === 'transformer' ? 24 : 30);
 }
 
+const volumeFrames = import.meta.glob("./poiArt/*_turn.webp", {eager:true,query:"?url",import:"default"});
+const volumeStills = import.meta.glob("./poiArt/*_volume.webp", {eager:true,query:"?url",import:"default"});
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const staticSources = new Map();
 const visible = new Set();
@@ -105,6 +107,8 @@ function terrainReady(icon, now) {
 function staticSource(key) {
   if (!staticSources.has(key)) {
     const asset = MAP_POI_ASSETS[key];
+    const still = volumeStills[`./poiArt/${key}_volume.webp`];
+    if (still) return still;
     if (asset.image) { staticSources.set(key,asset.image); return asset.image; }
     const ground = asset.staticOnly ? '<ellipse cx="32" cy="57" rx="21" ry="4" fill="#142032" opacity=".25"/>' : '';
     const svg = ground + asset.svg;
@@ -137,13 +141,19 @@ function makeVolume(key) {
   const asset = MAP_POI_ASSETS[key];
   const rotor = document.createElement('span');
   rotor.className = 'mn-poi-rotor';
-  if (asset.image) {
-    for (const back of [false,true]) {
-      const face = document.createElement("img");
-      face.className = "mn-poi-face" + (back ? " mn-poi-back" : "");
-      face.src = asset.image; face.alt = ""; face.draggable = false;
-      rotor.appendChild(face);
-    }
+  const frames = volumeFrames[`./poiArt/${key}_turn.webp`];
+  if (frames) {
+    rotor.classList.add("mn-poi-volume-frames");
+    rotor.style.backgroundImage = `url("${frames}")`;
+    return rotor;
+  }
+  if (asset.image || MAP_POI_SMALL_ASSETS[key]) {
+    // A single illustrated sprite has no side geometry. Keep it readable
+    // throughout the motion instead of rotating a flat plane edge-on.
+    rotor.classList.add('mn-poi-illustrated-rotor');
+    const face = makeStaticVisual(key);
+    face.className = 'mn-poi-illustrated-face';
+    rotor.appendChild(face);
     return rotor;
   }
   const rgb = asset.color.slice(1).match(/../g).map(v => parseInt(v, 16));
@@ -201,7 +211,7 @@ function reconcile() {
     }
     const distance = Math.hypot(e.x-window.innerWidth/2,e.y-window.innerHeight/2);
     const factor = e.priority ? 1.12 : density >= 10 ? .58 : density >= 5 ? .75 : distance > 180 ? .85 : 1;
-    const value = String(factor);
+    const value = String(MAP_POI_SMALL_ASSETS[e.icon.dataset.mnPoiKey]?.local ? Math.max(.85, factor) : factor);
     if (e.icon.style.getPropertyValue('--mn-poi-density-scale') !== value) {
       e.icon.style.setProperty('--mn-poi-density-scale',value);
     }
