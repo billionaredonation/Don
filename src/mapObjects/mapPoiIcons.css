@@ -53,3 +53,15 @@
 .map-object.mn-poi-local-world > .mn-poi-visual {transform:translate(-50%,-50%) scale(var(--map-entity-scale,1)) scale(var(--mn-poi-density-scale,1));}
 .mn-poi-visual:not(.mn-poi-animated) .mn-poi-ground {filter:none;opacity:.65;}
 @media(prefers-reduced-motion:reduce){.mn-poi-visual{transition:none;}}
+
+/* Compact resource/artwork: static by design, no observer or 3D rotor.
+   The original work controller continues to toggle its cooldown classes. */
+.mn-poi-compact { transition:none; perspective:none; background-size:contain; background-repeat:no-repeat; background-position:center; }
+:is(.mn-poi-nearby,.map-object-nearby,.map-object-selected) > .mn-poi-compact { filter:drop-shadow(0 0 3px var(--mn-poi-color)); }
+.mn-poi-compact .mn-poi-ground { filter:none; opacity:.65; }
+:is(.map-object.is-farm-plant-cooldown,.map-object.is-mine-node-cooldown,.map-object.is-lumber-tree-cooldown) > .mn-poi-compact {
+  opacity:.38; filter:grayscale(.72) brightness(.78);
+}
+.map-object:is(.map-object-type-farm_water_tower,.map-object-type-farm_water_barrel).map-object-nearby > .mn-poi-compact {
+  filter:drop-shadow(0 0 3px #4ef474);
+}
