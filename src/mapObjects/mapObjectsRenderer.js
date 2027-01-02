@@ -1,4 +1,4 @@
-import { getMapPoiKey, getMapPoiState, createMapPoiIcon, releaseMapPoiTree } from './mapPoiIcons.js';
+import { getMapPoiKey, getMapPoiState, createMapPoiIcon, releaseMapPoiTree, isLocalResourcePoi } from './mapPoiIcons.js';
 
 const DEFAULT_HOUSE_COLORS = Object.freeze({
   free: Object.freeze({ main: '#35e985', dark: '#0f8f52', soft: '#93ffc4', roof: '#20d977' }),
@@ -480,6 +480,7 @@ function createMarkerIcon(meta) {
 function updateObjectIcon(element, meta, object, overviewOwnsPoi = false) {
   const poiKey = getMapPoiKey(object, meta);
   const poiState = getMapPoiState(object, poiKey);
+  overviewOwnsPoi = overviewOwnsPoi && !isLocalResourcePoi(poiKey);
   const nextIconKey = `${meta.category}:${meta.visualClass}:${meta.state}:${meta.icon}:${poiKey || ''}:${poiState}:${overviewOwnsPoi ? 'overview' : 'local'}`;
 
   element.classList.toggle('mn-poi-local', Boolean(poiKey) && !overviewOwnsPoi);
