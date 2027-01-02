@@ -65,3 +65,4 @@
 .map-object:is(.map-object-type-farm_water_tower,.map-object-type-farm_water_barrel).map-object-nearby > .mn-poi-compact {
   filter:drop-shadow(0 0 3px #4ef474);
 }
+.map-object.is-farm-plant-cooldown > .mn-poi-visual {opacity:.38;filter:grayscale(.72) brightness(.78);}
