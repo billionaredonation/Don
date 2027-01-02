@@ -70,6 +70,7 @@ export function getMapPoiState(object, key) {
 }
 
 export function getMapPoiSize(key) {
+  if (['tree','lumber_leaf','pine'].includes(key)) return 28;
   return MAP_POI_SMALL_ASSETS[key]?.size ?? (key === 'house' ? 20 : key === 'transformer' ? 24 : 30);
 }
 
@@ -303,7 +304,8 @@ export function createMapPoiIcon(key, id, state='') {
   const asset = MAP_POI_ASSETS[key];
   if (!asset) return null;
   const icon = document.createElement('span');
-  icon.className = asset.staticOnly ? 'mn-poi-visual mn-poi-compact' : 'mn-poi-visual';
+  const staticOnly = asset.staticOnly && !volumeFrames[`./poiArt/${key}_turn.webp`];
+  icon.className = staticOnly ? 'mn-poi-visual mn-poi-compact' : 'mn-poi-visual';
   icon.dataset.mnPoiKey = key;
   icon.dataset.mnPoiState = state;
   icon.setAttribute('aria-hidden','true');
@@ -311,7 +313,7 @@ export function createMapPoiIcon(key, id, state='') {
   icon.style.setProperty('--mn-poi-base',`${asset.base/64*100}%`);
   icon.style.setProperty('--mn-poi-color',asset.color);
   icon.style.setProperty('--mn-poi-phase',`${stablePhase(id)}s`);
-  if (asset.staticOnly) {
+  if (staticOnly) {
     // One node, shared cached SVG URL, no animation observer or extra shadow node.
     icon.style.setProperty('background-image', 'url("' + staticSource(key) + '")');
   } else {
