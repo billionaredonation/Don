@@ -43,6 +43,8 @@ export function getMapPoiKey(object, meta = null) {
   // Local resource artwork stays on the interactive node so existing cooldown
   // classes apply immediately, without a second city-wide representation.
   const smallKey = SMALL_TYPE_TO_ART[resolvedType];
+  const override = String(p.poiArt || '');
+  if (smallKey && /^(farm_)/.test(resolvedType) && MAP_POI_SMALL_ASSETS[override]?.image) return meta ? override : null;
   if (smallKey && resolvedType !== 'marker') return isLocalResourcePoi(smallKey) && !meta ? null : smallKey;
   // An old generic marker may store its actual type in payload. Never infer
   // from emoji; a coal plant and a car factory can share the same old emoji.
@@ -103,6 +105,7 @@ function terrainReady(icon, now) {
 function staticSource(key) {
   if (!staticSources.has(key)) {
     const asset = MAP_POI_ASSETS[key];
+    if (asset.image) { staticSources.set(key,asset.image); return asset.image; }
     const ground = asset.staticOnly ? '<ellipse cx="32" cy="57" rx="21" ry="4" fill="#142032" opacity=".25"/>' : '';
     const svg = ground + asset.svg;
     staticSources.set(key, `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="${SVG_NS}" viewBox="0 0 64 64">${svg}</svg>`)}`);
@@ -134,6 +137,15 @@ function makeVolume(key) {
   const asset = MAP_POI_ASSETS[key];
   const rotor = document.createElement('span');
   rotor.className = 'mn-poi-rotor';
+  if (asset.image) {
+    for (const back of [false,true]) {
+      const face = document.createElement("img");
+      face.className = "mn-poi-face" + (back ? " mn-poi-back" : "");
+      face.src = asset.image; face.alt = ""; face.draggable = false;
+      rotor.appendChild(face);
+    }
+    return rotor;
+  }
   const rgb = asset.color.slice(1).match(/../g).map(v => parseInt(v, 16));
   for (const [x,y,length,angle,shade] of asset.walls) {
     const side = document.createElement('span');
