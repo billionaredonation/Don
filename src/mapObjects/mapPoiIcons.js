@@ -336,3 +336,4 @@ export function setMapPoiNearby(container, enabled) {
   container.classList.toggle('mn-poi-nearby',Boolean(enabled));
   if (observer) scheduleReconcile();
 }
+
