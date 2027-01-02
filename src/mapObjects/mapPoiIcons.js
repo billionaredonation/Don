@@ -197,7 +197,9 @@ function reconcile() {
   const limit = mobile ? 12 : 24;
   const now = performance.now();
   const cells = new Map();
-  const cellSize = 48;
+  const cellSize = 96;
+  const densityRadius = 96;
+  const smooth = (a,b,v) => { const t = Math.max(0,Math.min(1,(v-a)/(b-a))); return t*t*(3-2*t); };
   const entries = [];
   for (const icon of visible) {
     if (!icon.isConnected) continue;
@@ -205,7 +207,8 @@ function reconcile() {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const gx = Math.floor(x / cellSize), gy = Math.floor(y / cellSize);
     const key = `${gx}:${gy}`;
-    cells.set(key, (cells.get(key) || 0) + 1);
+    if (!cells.has(key)) cells.set(key, []);
+    cells.get(key).push({x,y});
     const priority = Boolean(icon.closest('.mn-poi-nearby, .map-object-nearby, .map-object-selected'));
     entries.push({icon,x,y,gx,gy,priority});
   }
@@ -213,12 +216,20 @@ function reconcile() {
   for (const e of entries) {
     let density = 0;
     for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) {
-      density += cells.get(`${e.gx+dx}:${e.gy+dy}`) || 0;
+      for (const other of cells.get(`${e.gx+dx}:${e.gy+dy}`) || []) {
+        const d = Math.hypot(e.x-other.x,e.y-other.y);
+        if (d < densityRadius) density += 1-smooth(24,densityRadius,d);
+        if (density >= 10) break;
+      }
     }
     const distance = Math.hypot(e.x-window.innerWidth/2,e.y-window.innerHeight/2);
-    const factor = e.priority ? 1.12 : density >= 10 ? .58 : density >= 5 ? .75 : distance > 180 ? .85 : 1;
-    const value = String(MAP_POI_SMALL_ASSETS[e.icon.dataset.mnPoiKey]?.local ? Math.max(.85, factor) : factor);
-    if (e.icon.style.getPropertyValue('--mn-poi-density-scale') !== value) {
+    const densityScale = 1 - .25*smooth(1,5,density) - .17*smooth(5,10,density);
+    const distanceScale = 1 - .15*smooth(100,320,distance);
+    const factor = Math.min(densityScale,distanceScale);
+    const target = MAP_POI_SMALL_ASSETS[e.icon.dataset.mnPoiKey]?.local ? Math.max(.85,factor) : factor;
+    const value = target.toFixed(3);
+    const previous = e.icon.style.getPropertyValue('--mn-poi-density-scale');
+    if (!previous || Math.abs(Number(previous)-target) >= .025) {
       e.icon.style.setProperty('--mn-poi-density-scale',value);
     }
     if (document.hidden || reducedMotion()) continue;
