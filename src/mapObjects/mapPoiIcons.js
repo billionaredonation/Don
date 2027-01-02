@@ -94,35 +94,41 @@ function clearFocus() {
   focusTimer = null;
   for (const icon of [...active]) setAnimated(icon,false);
 }
-function queueFocus() {
+let focusAttempts = 0;
+function queueFocus(delay = 2000) {
   if (animationBlocked() || focusTimer !== null || active.size) return;
   focusTimer = setTimeout(() => {
     focusTimer = null;
     if (animationBlocked()) return;
     const player = document.querySelector('.gta-map-viewport .gta-player-marker-self .gta-player-marker-dot');
-    if (!player) return;
-    const viewport = player.closest('.gta-map-viewport');
-    const p = player.getBoundingClientRect();
-    const x = p.left+p.width/2, y = p.top+p.height/2;
     let best = null, bestDistance = Infinity;
-    for (const icon of visible) {
-      if (!icon.isConnected || icon.closest('.gta-map-viewport') !== viewport) continue;
-      const r = icon.getBoundingClientRect();
-      if (!r.width || !r.height) continue;
-      const d = Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y);
-      const radius = Math.min(10, Math.min(r.width,r.height)*.35);
-      if (d <= radius && d < bestDistance) { best = icon; bestDistance = d; }
+    if (player) {
+      const viewport = player.closest('.gta-map-viewport');
+      const p = player.getBoundingClientRect();
+      const x = p.left+p.width/2, y = p.top+p.height/2;
+      for (const icon of visible) {
+        if (!icon.isConnected || icon.closest('.gta-map-viewport') !== viewport) continue;
+        const r = icon.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const dx = x-(r.left+r.width/2), dy = y-(r.top+r.height/2);
+        // Use the actual visible footprint, not a tiny circle inside it.
+        if (Math.abs(dx)>Math.min(18,r.width/2+2) || Math.abs(dy)>Math.min(18,r.height/2+2)) continue;
+        const d = Math.hypot(dx,dy);
+        if (d < bestDistance) { best = icon; bestDistance = d; }
+      }
     }
     if (best && terrainReady(best,performance.now())) setAnimated(best,true);
-  },2000);
+    // Bounded retries cover late terrain readiness and delayed DOM mounting.
+    if (!active.size && ++focusAttempts < 5) queueFocus(500);
+  },delay);
 }
 function syncMotion() {
   const moving = animationBlocked();
-  if (moving) clearFocus();
-  else if (wasMoving) queueFocus();
+  if (moving) { clearFocus(); focusAttempts = 0; }
+  else if (wasMoving) { focusAttempts = 0; queueFocus(); }
   wasMoving = moving;
 }
-function resetFocus() { clearFocus(); syncMotion(); queueFocus(); }
+function resetFocus() { clearFocus(); focusAttempts = 0; syncMotion(); queueFocus(); }
 
 const terrainStates = new WeakMap();
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -365,6 +371,8 @@ export function releaseMapPoiTree(root) {
 
 export function setMapPoiNearby(container, enabled) {
   if (!container) return;
+  const changed = container.classList.contains('mn-poi-nearby') !== Boolean(enabled);
   container.classList.toggle('mn-poi-nearby',Boolean(enabled));
+  if (changed && enabled && !animationBlocked() && !active.size) { focusAttempts = 0; queueFocus(); }
   if (observer) scheduleReconcile();
 }
