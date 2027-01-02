@@ -84,11 +84,48 @@ let observer;
 let initialized = false;
 let workTimer = null;
 let dirty = true;
-let pending = [];
-let waitingForTerrain = false;
+let focusTimer = null;
+let motionObserver;
+let wasMoving = false;
+const playerMoving = () => window.__MN_MOBILE_PLAYER_MOVING__ === true || window.__MN_DESKTOP_PLAYER_MOVING__ === true;
+const animationBlocked = () => playerMoving() || document.hidden || reducedMotion() || window.__MN_INTERIOR_ACTIVE__ === true;
+function clearFocus() {
+  if (focusTimer !== null) clearTimeout(focusTimer);
+  focusTimer = null;
+  for (const icon of [...active]) setAnimated(icon,false);
+}
+function queueFocus() {
+  if (animationBlocked() || focusTimer !== null || active.size) return;
+  focusTimer = setTimeout(() => {
+    focusTimer = null;
+    if (animationBlocked()) return;
+    const player = document.querySelector('.gta-map-viewport .gta-player-marker-self .gta-player-marker-dot');
+    if (!player) return;
+    const viewport = player.closest('.gta-map-viewport');
+    const p = player.getBoundingClientRect();
+    const x = p.left+p.width/2, y = p.top+p.height/2;
+    let best = null, bestDistance = Infinity;
+    for (const icon of visible) {
+      if (!icon.isConnected || icon.closest('.gta-map-viewport') !== viewport) continue;
+      const r = icon.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const d = Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y);
+      const radius = Math.min(10, Math.min(r.width,r.height)*.35);
+      if (d <= radius && d < bestDistance) { best = icon; bestDistance = d; }
+    }
+    if (best && terrainReady(best,performance.now())) setAnimated(best,true);
+  },2000);
+}
+function syncMotion() {
+  const moving = animationBlocked();
+  if (moving) clearFocus();
+  else if (wasMoving) queueFocus();
+  wasMoving = moving;
+}
+function resetFocus() { clearFocus(); syncMotion(); queueFocus(); }
+
 const terrainStates = new WeakMap();
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-const isMobile = () => window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || navigator.maxTouchPoints > 0;
 
 // The terrain is the critical path. Keep the lightweight SVG icons visible
 // while the district stream downloads and decodes its first texture.
@@ -177,6 +214,7 @@ function makeVolume(key) {
 
 function setAnimated(icon, enabled) {
   if (enabled === active.has(icon)) return;
+  if (enabled && (active.size || animationBlocked())) return;
   if (enabled) {
     const rotor = makeVolume(icon.dataset.mnPoiKey);
     icon.appendChild(rotor);
@@ -192,10 +230,6 @@ function setAnimated(icon, enabled) {
 function reconcile() {
   for (const icon of visible) if (!icon.isConnected) releaseMapPoiIcon(icon);
   for (const icon of active) if (!icon.isConnected) releaseMapPoiIcon(icon);
-  waitingForTerrain = false;
-  const mobile = isMobile();
-  const limit = mobile ? 12 : 24;
-  const now = performance.now();
   const cells = new Map();
   const cellSize = 96;
   const densityRadius = 96;
@@ -212,7 +246,6 @@ function reconcile() {
     const priority = Boolean(icon.closest('.mn-poi-nearby, .map-object-nearby, .map-object-selected'));
     entries.push({icon,x,y,gx,gy,priority});
   }
-  const candidates = [];
   for (const e of entries) {
     let density = 0;
     for (let dx=-1;dx<=1;dx++) for (let dy=-1;dy<=1;dy++) {
@@ -232,44 +265,13 @@ function reconcile() {
     if (!previous || Math.abs(Number(previous)-target) >= .025) {
       e.icon.style.setProperty('--mn-poi-density-scale',value);
     }
-    if (document.hidden || reducedMotion()) continue;
-    if (!e.priority && (distance > (mobile ? 160 : 260) || density >= 10)) continue;
-    if (!terrainReady(e.icon,now)) { waitingForTerrain = true; continue; }
-    candidates.push({icon:e.icon, distance:distance-(e.priority ? 100000 : 0)-(active.has(e.icon) ? 18 : 0)});
   }
-  const ranked = candidates.sort((a,b)=>a.distance-b.distance).slice(0,limit).map(e=>e.icon);
-  const desired = new Set(ranked);
-  for (const icon of [...active]) if (!desired.has(icon)) setAnimated(icon,false);
-  pending = ranked.filter(icon => !active.has(icon));
 }
 
-function runWork(deadline) {
-  // Keep the timer sentinel until the idle/frame callback actually starts.
+function runWork() {
   workTimer = null;
-  if (dirty || waitingForTerrain) {
-    dirty = false;
-    reconcile();
-  }
-  if (document.hidden || reducedMotion()) {
-    for (const icon of [...active]) setAnimated(icon,false);
-    pending = [];
-    return;
-  }
-  const max = isMobile() ? 1 : 2;
-  let added = 0;
-  // Never create a whole screen of SVG faces and wall nodes in one frame.
-  while (pending.length && added < max) {
-    if (added && deadline?.timeRemaining() < 5) break;
-    const icon = pending.shift();
-    if (!icon.isConnected || !visible.has(icon) || active.has(icon)) continue;
-    if (!terrainReady(icon,performance.now())) {
-      waitingForTerrain = true;
-      continue;
-    }
-    setAnimated(icon,true);
-    added++;
-  }
-  if (pending.length || waitingForTerrain) scheduleWork(pending.length ? 85 : 250);
+  if (dirty) { dirty = false; reconcile(); }
+  syncMotion();
 }
 
 function scheduleWork(delay = 0) {
@@ -297,10 +299,22 @@ function ensureObserver() {
       if (entry.isIntersecting && entry.intersectionRatio > 0) visible.add(entry.target);
       else visible.delete(entry.target);
     }
+    for (const icon of [...active]) if (!visible.has(icon)) setAnimated(icon,false);
     scheduleReconcile();
+    queueFocus();
   }, {threshold:[0,0.01]});
+  motionObserver = new MutationObserver(syncMotion);
+  for (const node of [document.documentElement,document.body]) {
+    if (node) motionObserver.observe(node,{attributes:true,attributeFilter:['class','data-mn-player-moving']});
+  }
+  window.addEventListener('mn:player-teleported',resetFocus);
+  document.addEventListener('visibilitychange',resetFocus);
+  window.addEventListener('resize',resetFocus);
+  window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',resetFocus);
+  syncMotion();
+  queueFocus();
   document.addEventListener('visibilitychange',scheduleReconcile);
-  window.addEventListener('mn:map-camera-focus', scheduleReconcile, {passive:true});
+  window.addEventListener('mn:map-camera-focus', () => { syncMotion(); scheduleReconcile(); }, {passive:true});
   window.addEventListener('resize', scheduleReconcile, {passive:true});
   window.matchMedia?.('(prefers-reduced-motion: reduce)')?.addEventListener?.('change',scheduleReconcile);
 }
@@ -341,7 +355,7 @@ export function releaseMapPoiIcon(icon) {
   if (!icon) return;
   observer?.unobserve(icon);
   visible.delete(icon);
-  if (active.has(icon)) setAnimated(icon,false);
+  if (active.has(icon)) { setAnimated(icon,false); queueFocus(); }
 }
 
 export function releaseMapPoiTree(root) {
