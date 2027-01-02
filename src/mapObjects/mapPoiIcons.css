@@ -84,3 +84,10 @@
 .mn-poi-rotor.mn-poi-volume-frames {transform:none; background-size:3200% 100%;background-repeat:no-repeat;animation:mn-poi-volume-turn 28s steps(31,end) infinite;animation-delay:var(--mn-poi-phase,0s);filter:drop-shadow(0 1px 1px #17243155);}
 @keyframes mn-poi-volume-turn {from{background-position:0% 0}to{background-position:100% 0}}
 :is(.mn-poi-nearby,.map-object-nearby,.map-object-selected) .mn-poi-volume-frames {filter:drop-shadow(0 0 3px var(--mn-poi-color));}
+
+/* Blend consecutive sprite frames without a JS animation loop. */
+.mn-poi-rotor.mn-poi-volume-frames {animation:none;background:none;}
+.mn-poi-volume-layer {position:absolute;inset:0;background-size:3200% 100%;background-repeat:no-repeat;animation:mn-poi-frame-index 28s steps(32,end) infinite, mn-poi-frame-blend .875s linear infinite;animation-delay:var(--mn-poi-phase,0s);}
+.mn-poi-volume-layer-1 {animation-delay:calc(var(--mn-poi-phase,0s) - .4375s);}
+@keyframes mn-poi-frame-index {from{background-position:0% 0}to{background-position:103.2258064516% 0}}
+@keyframes mn-poi-frame-blend {0%,100%{opacity:0}50%{opacity:1}}
