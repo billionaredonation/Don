@@ -1,3 +1,18 @@
+import art_water_barrel from "./poiArt/water_barrel.webp";
+import art_water_cube from "./poiArt/water_cube.webp";
+import art_water_tank from "./poiArt/water_tank.webp";
+import art_water_tower from "./poiArt/water_tower.webp";
+import art_water_well from "./poiArt/water_well.webp";
+import art_bed_empty from "./poiArt/bed_empty.webp";
+import art_bed_seedling from "./poiArt/bed_seedling.webp";
+import art_bed_cabbage from "./poiArt/bed_cabbage.webp";
+import art_bed_tomato from "./poiArt/bed_tomato.webp";
+import art_corn from "./poiArt/corn.webp";
+import art_bed_potato from "./poiArt/bed_potato.webp";
+import art_bed_beet from "./poiArt/bed_beet.webp";
+import art_bed_carrot from "./poiArt/bed_carrot.webp";
+import art_bed_onion from "./poiArt/bed_onion.webp";
+import art_bed_sunflower from "./poiArt/bed_sunflower.webp";
 // Compact map-only 2.5D illustrations. No external images, mesh or animation.
 const outline = '#263143';
 const shape = (d, fill, stroke = outline, width = 2.5) =>
@@ -52,6 +67,7 @@ const person=(shirt,hair,quest=false) => shape('M12 56V43Q13 31 32 30Q51 31 52 4
   line('M27 24H28M36 24H37','#263143',2)+line('M28 31Q32 33 36 31','#9b6447',2)+
   (quest?rect(45,4,13,24,'#f0c65e',4)+line('M51.5 9V17M51.5 22V23','#523a24',2.6):'');
 const pin=(color,inner) => shape('M32 58 12 33Q4 14 20 7Q32 1 44 7Q60 14 52 33Z',color)+ellipse(32,22,10,10,inner);
+const illustrated = (image,color,size=25) => Object.freeze({image,color,size,local:true,base:58,walls:[],fx:"",staticOnly:false});
 export const MAP_POI_SMALL_ASSETS = Object.freeze({
   tree:model(leafy(),'#55a967',21),
   pine:model(pine,'#438f65',21,true),
@@ -63,18 +79,30 @@ export const MAP_POI_SMALL_ASSETS = Object.freeze({
   copper_node:model(ore('#826c60','#c3a28b','#e49965'),'#e49c61',19,true),
   bench:model(bench,'#cf985b',19),
   lamp:model(lamp,'#f7d67e',19),
-  wheat:model(wheat,'#efca64',19,true),
+  wheat:illustrated(art_bed_seedling,'#efca64'),
   apple:model(leafy('#e55b57'),'#88c66f',21,true),
   orange:model(leafy('#f7aa39'),'#e8a43c',21,true),
-  corn:model(corn,'#e9c751',19,true),
-  flax:model(flower('#8ba5ed'),'#9db5f5',19,true),
-  cotton:model(cotton,'#e9e9da',19,true),
-  water_tower:model(tower,'#86d2f3',25,true),
-  water_barrel:model(barrel,'#78cfe9',23,true),
+  corn:illustrated(art_corn,"#86d2f3"),
+  flax:Object.freeze({...model(flower('#8ba5ed'),'#9db5f5',23,true),staticOnly:false}),
+  cotton:Object.freeze({...model(cotton,'#e9e9da',23,true),staticOnly:false}),
+  water_tower:illustrated(art_water_tower,"#86d2f3"),
+  water_barrel:illustrated(art_water_barrel,"#86d2f3"),
   npc:model(person('#718eae','#624a3d'),'#a2bdd8',24),
   quest_npc:model(person('#557fbb','#644a3c',true),'#f4cb69',26),
   vitya:model(person('#78985d','#827063',true),'#accc82',26),
   sasha:model(person('#477fbd','#624a39',true),'#89bded',26),
   marker:model(pin('#8398b3','#e5edf6'),'#acb8c5',17),
+  water_cube:illustrated(art_water_cube,"#8ac56b"),
+  water_tank:illustrated(art_water_tank,"#8ac56b"),
+  water_well:illustrated(art_water_well,"#8ac56b"),
+  bed_empty:illustrated(art_bed_empty,"#8ac56b"),
+  bed_seedling:illustrated(art_bed_seedling,"#8ac56b"),
+  bed_cabbage:illustrated(art_bed_cabbage,"#8ac56b"),
+  bed_tomato:illustrated(art_bed_tomato,"#8ac56b"),
+  bed_potato:illustrated(art_bed_potato,"#8ac56b"),
+  bed_beet:illustrated(art_bed_beet,"#8ac56b"),
+  bed_carrot:illustrated(art_bed_carrot,"#8ac56b"),
+  bed_onion:illustrated(art_bed_onion,"#8ac56b"),
+  bed_sunflower:illustrated(art_bed_sunflower,"#8ac56b"),
   spawn:model(pin('#459d6e','#dcf6dd'),'#93dfaa',22),
 });
